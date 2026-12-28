@@ -1,5 +1,4 @@
 <!doctype html>
-<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Eco-Brands Quest: live class quiz</title>
 <meta name="claude:search" content="A live classroom quiz like Kahoot. The host runs 12 timed brand and sustainability questions on a big screen while students answer on their phones, with points for speed and a leaderboard. Open the page with #host added to run it.">
@@ -28,8 +27,8 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getAuth,signInAnonymously,signInWithEmailAndPassword}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,doc,setDoc,getDoc,deleteDoc,collection,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // ==== PASTE YOUR FIREBASE CONFIG AND HOST EMAIL HERE ====
-const FB={apiKey:"AIzaSyAgvXLzDP5wOKbdysncnfh3gXvLOvtEMck",authDomain:"quiz-3fb1e.firebaseapp.com",projectId:"quiz-3fb1e",appId:"1:806567079265:web:467bc9e41313de833ea920"};
-const HOST_EMAIL="parthchauhan@gmail.com";
+const FB={apiKey:"PASTE",authDomain:"PASTE",projectId:"PASTE",appId:"PASTE"};
+const HOST_EMAIL="PASTE_YOUR_EMAIL";
 // ========================================================
 let auth,fs;
 const LIM=20,SH=["▲","◆","●","■"];
@@ -57,13 +56,14 @@ const URL_=location.origin+location.pathname;
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 const qr=()=>{const d=h("div","qr");try{new QRCode(d,{text:URL_,width:240,height:240})}catch(e){d.textContent=URL_}return d};
 const btn=(t,f)=>{const b=h("button","b",t);b.onclick=f;return b};
-async function put(o){try{await db.doc("game/state").set(o)}catch(e){msg="Could not save: only the owner can host.";render()}}
+async function put(o){try{await db.doc("game/state").set(o)}catch(e){msg="Could not start: "+(e.code||e.message)+". Check the host email in the Firestore rules.";render()}}
 async function saveMe(){try{await db.doc("answers/"+uid).set(me)}catch(e){msg="Could not save your answer. Check your connection.";render()}}
 function lb(n){const b=board(),c=h("div","card");b.slice(0,n).forEach((x,i)=>c.append(h("div","row",h("span","",(i+1)+". "+x.n),h("b","",String(x.s)))));if(!b.length)c.append(h("p","","No players yet."));return c}
 function tiles(q,mode,counts){const g=h("div","opts");q[1].forEach((o,i)=>{const t=h("button","t c"+i+(mode==="rev"&&i!==q[2]?" dim":""),SH[i]+" "+o+(counts?"  ("+counts[i]+")":""));if(mode==="play"){t.onclick=()=>pick(i)}else t.disabled=true;g.append(t)});return g}
 function pick(i){const el=Date.now()-seen;if(me.a[state.q]||el>LIM*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
 const endAll=async()=>{await put({phase:"lobby",q:0,t0:0});for(const p of ans){try{await db.doc("answers/"+p.id).set({name:p.name,a:{}})}catch(e){}}};
 const endBtn=()=>btn(endAsk?"Tap again to end session":"End session",()=>{if(endAsk){endAsk=false;endAll()}else{endAsk=true;render();setTimeout(()=>{endAsk=false;render()},4000)}});
+const hl=()=>{const a=h("a","k","Host login");a.href="#host";a.style.cssText="display:block;margin-top:40px";a.onclick=()=>setTimeout(()=>location.reload(),50);return a};
 function render(){
  clearInterval(tick);$.replaceChildren();const s=state,q=Q[s.q]||Q[0];
  if(msg)$.append(h("p","k",msg));
@@ -77,7 +77,7 @@ function render(){
   else if(s.phase==="reveal"){const cn=[0,0,0,0];ans.forEach(p=>{const v=p.a&&p.a[s.q];if(v)cn[v.c]++});$.append(h("p","k","Answer"),h("h2","",q[0]),tiles(q,"rev",cn),h("div","card",h("p","","Behind the scenes: "+q[3])),h("h2","","Leaderboard"),lb(5),btn(s.q+1<Q.length?"Next question":"Final results",()=>put(s.q+1<Q.length?{phase:"question",q:s.q+1,t0:Date.now()}:{phase:"final",q:s.q,t0:0})),endBtn())}
   else{$.append(h("p","k","Final results"),h("h1","","Winners"),lb(10),btn("Back to lobby",()=>put({phase:"lobby",q:0,t0:0})))}
   return}
- if(!me.name){const i=h("input");i.placeholder="Your name";i.maxLength=20;$.append(h("h1","","Eco-Brands Quest"),h("p","","Enter your name to join."),i,btn("Join",()=>{const n=i.value.trim();if(n){me={name:n,a:{}};saveMe();render()}}));return}
+ if(!me.name){const i=h("input");i.placeholder="Your name";i.maxLength=20;$.append(h("h1","","Eco-Brands Quest"),h("p","","Enter your name to join."),i,btn("Join",()=>{const n=i.value.trim();if(n){me={name:n,a:{}};saveMe();render()}}),hl());return}
  if(s.phase==="lobby")$.append(h("h1","","You're in, "+me.name),h("p","","Waiting for the host to start. Keep this page open: the first question appears by itself."));
  else if(s.phase==="question"){const mine=me.a[s.q];$.append(h("p","k","Question "+(s.q+1)+" of "+Q.length),tm());
   if(mine)$.append(h("h2","","Answer locked. Watch the screen."));else{$.append(h("p","","Pick your answer fast: quicker means more points."),tiles(q,"play"))}
@@ -86,6 +86,7 @@ function render(){
  else $.append(h("h1","","Final rank: "+(board().findIndex(x=>x.n===me.name)+1)+" of "+ans.length),h("p","","Total points: "+score(me)),lb(5));
 }
 admin=location.hash==="#host";
+addEventListener("hashchange",()=>location.reload());
 (async()=>{
  const to=setTimeout(()=>{$.replaceChildren(h("p","","Can't connect. Check your internet and the Firebase setup."))},10000);
  if(FB.apiKey==="PASTE"){clearTimeout(to);$.replaceChildren(h("p","","Firebase is not set up yet: paste your config at the top of the script."));return}
@@ -93,7 +94,7 @@ admin=location.hash==="#host";
  const app=initializeApp(FB);auth=getAuth(app);fs=getFirestore(app);
  await signInAnonymously(auth);uid=auth.currentUser.uid;clearTimeout(to);
  const ds=s=>({exists:s.exists(),data:()=>s.data()});
- db={doc:p=>({get:async()=>ds(await getDoc(doc(fs,p))),set:o=>setDoc(doc(fs,p),o),delete:()=>deleteDoc(doc(fs,p)),onSnapshot:cb=>onSnapshot(doc(fs,p),s=>cb(ds(s)))}),collection:p=>({onSnapshot:cb=>onSnapshot(collection(fs,p),cb)})};
+ db={doc:p=>({get:async()=>ds(await getDoc(doc(fs,p))),set:o=>setDoc(doc(fs,p),o),delete:()=>deleteDoc(doc(fs,p)),onSnapshot:cb=>onSnapshot(doc(fs,p),s=>cb(ds(s)),e=>{msg="Database error: "+e.code;render()})}),collection:p=>({onSnapshot:cb=>onSnapshot(collection(fs,p),cb,e=>{msg="Database error: "+e.code;render()})})};
  }catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
  try{const m=await db.doc("answers/"+uid).get();if(m.exists)me=m.data()}catch(e){}
  db.doc("game/state").onSnapshot(sn=>{const d=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};const ch=d.phase!==state.phase||d.q!==state.q;state=d;if(ch)seen=Date.now();render()});
