@@ -1,4 +1,5 @@
 <!doctype html>
+<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Eco-Brands Quest: live class quiz</title>
 <meta name="claude:search" content="A live classroom quiz like Kahoot. The host runs 12 timed brand and sustainability questions on a big screen while students answer on their phones, with points for speed and a leaderboard. Open the page with #host added to run it.">
@@ -22,7 +23,15 @@ input{font:600 22px system-ui;padding:14px;border-radius:12px;border:2px solid v
 .big{font-size:clamp(48px,9vw,110px);font-weight:800;color:var(--ac);line-height:1}
 .names span{display:inline-block;background:var(--card);border-radius:20px;padding:6px 14px;margin:4px;font-size:18px}
 .qr{background:#fff;padding:14px;display:inline-block;border-radius:12px;margin:8px 0}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><div id="app"><p>Connecting…</p></div>
-<script>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,signInAnonymously,signInWithEmailAndPassword}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,setDoc,getDoc,deleteDoc,collection,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// ==== PASTE YOUR FIREBASE CONFIG AND HOST EMAIL HERE ====
+const FB={apiKey:"AIzaSyAgvXLzDP5wOKbdysncnfh3gXvLOvtEMck",authDomain:"quiz-3fb1e.firebaseapp.com",projectId:"quiz-3fb1e",appId:"1:806567079265:web:467bc9e41313de833ea920"};
+const HOST_EMAIL="parthchauhan@gmail.com";
+// ========================================================
+let auth,fs;
 const LIM=20,SH=["▲","◆","●","■"];
 const Q=[
 ["66% of this Indian conglomerate's main holding company is owned by philanthropic trusts, so most dividends fund healthcare, education and research. Which brand?",["Tata Group","TVS Motors","Tech Mahindra","Titan"],0,"Tata Sons' trust-ownership model turns corporate wealth into public social value: Carroll's philanthropic CSR in practice."],
@@ -44,7 +53,7 @@ const pts=t=>Math.round(1000*(1-Math.min(t,LIM*1000)/(LIM*2000)));
 const score=p=>Object.entries(p.a||{}).reduce((s,[q,v])=>s+(v.c===Q[q][2]?pts(v.t):0),0);
 const board=()=>ans.map(p=>({n:p.name,s:score(p)})).sort((a,b)=>b.s-a.s);
 const tm=()=>{const d=h("div","big");d.id="tm";return d};
-const URL_="https://claude.ai/artifact/KD87SWJpYz3Q88dh62877r",PH="d783ce8c816772c4968f005e282bf5c03556d4182440b20cfd8bdb77a25f53f5";
+const URL_=location.origin+location.pathname;
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 const qr=()=>{const d=h("div","qr");try{new QRCode(d,{text:URL_,width:240,height:240})}catch(e){d.textContent=URL_}return d};
 const btn=(t,f)=>{const b=h("button","b",t);b.onclick=f;return b};
@@ -58,7 +67,7 @@ const endBtn=()=>btn(endAsk?"Tap again to end session":"End session",()=>{if(end
 function render(){
  clearInterval(tick);$.replaceChildren();const s=state,q=Q[s.q]||Q[0];
  if(msg)$.append(h("p","k",msg));
- if(admin&&!unlocked&&!stud){const i=h("input");i.type="password";i.placeholder="Host password";const go=async()=>{if(await sha(i.value)===PH){unlocked=true;host=true;msg=""}else msg="Wrong password.";render()};i.onkeydown=e=>{if(e.key==="Enter")go()};$.append(h("h1","","Host login"),i,btn("Unlock host view",go),btn("Join as a student",()=>{stud=true;host=false;render()}));return}
+ if(admin&&!unlocked&&!stud){const i=h("input");i.type="password";i.placeholder="Host password";const go=async()=>{try{await signInWithEmailAndPassword(auth,HOST_EMAIL,i.value);uid=auth.currentUser.uid;unlocked=true;host=true;msg=""}catch(e){msg="Wrong password."}render()};i.onkeydown=e=>{if(e.key==="Enter")go()};$.append(h("h1","","Host login"),i,btn("Unlock host view",go),btn("Join as a student",()=>{stud=true;host=false;render()}));return}
  if(admin&&stud)$.append(h("div","card",h("span","k","Host account · "),btn("Back to host view",()=>{stud=false;host=unlocked;render()})));
  if(admin&&unlocked)$.append(h("div","card",h("span","k","Host account · "),btn(host?"Switch to player view":"Switch to host view",()=>{host=!host;render()})));
  if(host){
@@ -76,11 +85,16 @@ function render(){
  else if(s.phase==="reveal"){const v=me.a[s.q],ok=v&&v.c===q[2],r=board().findIndex(x=>x.n===me.name)+1;$.append(h("h1","",ok?"Correct!":(v?"Not this time":"No answer")),h("p","","Points this round: "+(ok?pts(v.t):0)),h("p","","Your rank: "+(r||"-")+" of "+ans.length),h("p","","Total: "+score(me)))}
  else $.append(h("h1","","Final rank: "+(board().findIndex(x=>x.n===me.name)+1)+" of "+ans.length),h("p","","Total points: "+score(me)),lb(5));
 }
+admin=location.hash==="#host";
 (async()=>{
- const to=setTimeout(()=>{$.replaceChildren(h("p","","Can't connect. Sign in to claude.ai and reopen this link."))},10000);
- const user=await claude.use("user");db=await claude.use("db");
- if(!db||!user){return}clearTimeout(to);uid=await user.id();
- try{await db.doc("game/probe").set({t:Date.now()});admin=true}catch(e){}
+ const to=setTimeout(()=>{$.replaceChildren(h("p","","Can't connect. Check your internet and the Firebase setup."))},10000);
+ if(FB.apiKey==="PASTE"){clearTimeout(to);$.replaceChildren(h("p","","Firebase is not set up yet: paste your config at the top of the script."));return}
+ try{
+ const app=initializeApp(FB);auth=getAuth(app);fs=getFirestore(app);
+ await signInAnonymously(auth);uid=auth.currentUser.uid;clearTimeout(to);
+ const ds=s=>({exists:s.exists(),data:()=>s.data()});
+ db={doc:p=>({get:async()=>ds(await getDoc(doc(fs,p))),set:o=>setDoc(doc(fs,p),o),delete:()=>deleteDoc(doc(fs,p)),onSnapshot:cb=>onSnapshot(doc(fs,p),s=>cb(ds(s)))}),collection:p=>({onSnapshot:cb=>onSnapshot(collection(fs,p),cb)})};
+ }catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
  try{const m=await db.doc("answers/"+uid).get();if(m.exists)me=m.data()}catch(e){}
  db.doc("game/state").onSnapshot(sn=>{const d=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};const ch=d.phase!==state.phase||d.q!==state.q;state=d;if(ch)seen=Date.now();render()});
  db.collection("answers").onSnapshot(sn=>{ans=sn.docs.map(d=>({...d.data(),id:d.id}));const my=ans.find(p=>p.id===uid);if(my&&me.name)me={name:my.name,a:my.a||{}};
