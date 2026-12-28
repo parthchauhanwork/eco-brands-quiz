@@ -1,1 +1,1 @@
-# eco-brands-quiz
+# quiz
