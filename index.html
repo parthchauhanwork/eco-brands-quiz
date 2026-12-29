@@ -3,13 +3,16 @@
 <title>Eco-Brands Quest</title><link rel="stylesheet" href="style.css">
 </head><body><div id="app"><p>Connecting…</p></div>
 <script type="module">
-import{LIM,Q,h,btn,tm,pts,score,ranking,lbEl,tiles,connect,stamp,live,loadQuiz}from"./common.js?v=4";
+import{LIM,Q,h,btn,tm,pts,score,ranking,lbEl,tiles,connect,stamp,live,loadQuiz,badge}from"./common.js?v=5";
 if(location.hash==="#host")location.replace("host.html");
 addEventListener("hashchange",()=>{if(location.hash==="#host")location.replace("host.html")});
 const $=document.getElementById("app");
 let db,uid,state={phase:"lobby",q:0,t0:0},ans=[],me={name:"",a:{}},seen=0,tick,msg="",seenDoc=false,loaded="";
 async function saveMe(){try{await db.doc("answers/"+uid).set({...me,ts:stamp()})}catch(e){msg="Could not save your answer. Check your connection.";render()}}
-function pick(i){const el=Date.now()-seen;if(me.a[state.q]||el>LIM*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
+function pick(i){const el=Date.now()-seen;const lim=((Q[state.q]||[])[6]||20);if(me.a[state.q]||el>lim*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
+const imgCache={};
+async function imgFor(q){if(!q||!q[5])return"";if(imgCache[q[4]]!==undefined)return imgCache[q[4]];try{const d=await db.doc("quizImages/"+q[4]).get();imgCache[q[4]]=d.exists?d.data().url:""}catch(e){imgCache[q[4]]=""}return imgCache[q[4]]}
+const imgEl=q=>{const w=h("div","");if(q&&q[5])imgFor(q).then(u=>{if(u){const i=h("img","qimg");i.src=u;w.prepend(i)}});return w};
 function render(){
  clearInterval(tick);$.replaceChildren();const s=state,q=Q[s.q]||Q[0];
  if(msg)$.append(h("p","k",msg));
@@ -20,10 +23,10 @@ function render(){
  if(!Q.length&&s.phase!=="lobby"){$.append(h("p","","Loading the quiz…"));return}
  const rk=ranking(ans).findIndex(x=>x.id===uid)+1;
  if(s.phase==="lobby")$.append(h("h1","","You're in, "+me.name),h("p","","Waiting for the host to start. Keep this page open: the first question appears by itself."));
- else if(s.phase==="question"){const mine=me.a[s.q];$.append(h("p","k","Question "+(s.q+1)+" of "+Q.length),tm());
+ else if(s.phase==="question"){const mine=me.a[s.q];$.append(h("p","k","Question "+(s.q+1)+" of "+Q.length),tm(),badge(q),...(s.showQ?[imgEl(q),h("h2","",q[0])]:[]));
   if(mine)$.append(h("h2","","Answer locked. Watch the screen."));else $.append(h("p","","Pick your answer fast: quicker means more points."),tiles(q,"play",null,pick));
-  const run=()=>{const r=Math.ceil((LIM*1000-(Date.now()-seen))/1000);const t=document.getElementById("tm");if(t)t.textContent=Math.max(r,0);if(r<=0)clearInterval(tick)};run();tick=setInterval(run,250)}
- else if(s.phase==="reveal"){const v=me.a[s.q],ok=v&&v.c===q[2];$.append(h("h1","",ok?"Correct!":(v?"Not this time":"No answer")),h("p","","Points this round: "+(ok?pts(v.t):0)),h("p","","Your rank: "+(rk||"-")+" of "+live(ans).length),h("p","","Total: "+score(me)))}
+  const run=()=>{const r=Math.ceil(((q[6]||20)*1000-(Date.now()-seen))/1000);const t=document.getElementById("tm");if(t)t.textContent=Math.max(r,0);if(r<=0)clearInterval(tick)};run();tick=setInterval(run,250)}
+ else if(s.phase==="reveal"){const v=me.a[s.q],ok=v&&v.c===q[2];$.append(h("h1","",ok?"Correct!":(v?"Not this time":"No answer")),h("p","","Points this round: "+(ok?pts(v.t,q[6])*q[7]:0)),h("p","","Your rank: "+(rk||"-")+" of "+live(ans).length),h("p","","Total: "+score(me)))}
  else $.append(h("h1","","Final rank: "+(rk||"-")+" of "+live(ans).length),h("p","","Total points: "+score(me)),lbEl(ans,5));
 }
 (async()=>{
