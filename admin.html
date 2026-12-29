@@ -4,10 +4,10 @@
 <style>.f{width:100%;box-sizing:border-box;font:500 18px system-ui;padding:10px;border-radius:10px;border:2px solid var(--ac);background:var(--bg);color:var(--fg);margin:4px 0}.qc{background:var(--card);border-radius:16px;padding:16px;margin:14px 0}.qimg{max-width:240px;max-height:160px;margin:6px 0}.b{font-size:16px;padding:10px 16px}</style>
 </head><body><div id="app"><p>Connecting…</p></div>
 <script type="module">
-import{h,btn,connect,hostLogin}from"./common.js?v=5";
-import{SEED}from"./seed.js?v=5";
+import{h,btn,connect,hostLogin}from"./common.js?v=6";
+import{SEED}from"./seed.js?v=6";
 const $=document.getElementById("app");
-let db,unlocked=false,msg="",quizzes=[],cur=null,qs=[],ask="";
+let db,isHost,unlocked=false,msg="",quizzes=[],cur=null,qs=[],ask="";
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const sure=(key,label,fn)=>btn(ask===key?"Tap again to confirm":label,()=>{if(ask===key){ask="";fn()}else{ask=key;draw();setTimeout(()=>{if(ask===key){ask="";draw()}},4000)}});
 const refresh=async()=>{const s=await db.collection("quizzes/"+cur+"/questions").get();qs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.n-b.n)};
@@ -16,15 +16,15 @@ async function shrink(file){const bmp=await createImageBitmap(file);let w=Math.m
  for(let i=0;i<10;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);url=cv.toDataURL("image/jpeg",q);if(url.length*0.75<=140000)break;if(q>0.5)q-=0.1;else w=Math.round(w*0.8)}
  return url}
 async function seed(){const id=nid();await db.doc("quizzes/"+id).set({title:"Eco-Brands Quest (starter)",created:Date.now()});let n=0;for(const[t,o,c,s]of SEED)await db.doc("quizzes/"+id+"/questions/"+nid()).set({t,o,c,s,n:n++,img:false})}
-async function delQuiz(id){cur=id;await refresh();for(const q of qs){try{await db.doc("quizImages/"+q.id).delete()}catch(e){}await db.doc("quizzes/"+id+"/questions/"+q.id).delete()}await db.doc("quizzes/"+id).delete();cur=null;draw()}
+async function delQuiz(id){cur=id;await refresh();for(const q of qs){try{await db.doc("quizImages/"+q.id).delete();await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}await db.doc("quizzes/"+id+"/questions/"+q.id).delete()}await db.doc("quizzes/"+id).delete();cur=null;draw()}
 async function addQ(){await db.doc("quizzes/"+cur+"/questions/"+nid()).set({t:"New question",o:["","","",""],c:0,s:"",n:qs.length?Math.max(...qs.map(x=>x.n))+1:0,img:false});await refresh();draw()}
-async function delQ(q){try{await db.doc("quizImages/"+q.id).delete()}catch(e){}await db.doc("quizzes/"+cur+"/questions/"+q.id).delete();await refresh();draw()}
+async function delQ(q){try{await db.doc("quizImages/"+q.id).delete();await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}await db.doc("quizzes/"+cur+"/questions/"+q.id).delete();await refresh();draw()}
 async function move(i,d){const a=qs[i],b=qs[i+d];if(!b)return;await db.doc("quizzes/"+cur+"/questions/"+a.id).update({n:b.n});await db.doc("quizzes/"+cur+"/questions/"+b.id).update({n:a.n});await refresh();draw()}
 const mk=(opts,val)=>{const s=h("select");s.style.cssText="font:600 16px system-ui;padding:8px;border-radius:10px;margin:4px 8px 4px 0";opts.forEach(([v,l])=>{const o=h("option","",l);o.value=v;if(String(v)===String(val))o.selected=true;s.append(o)});return s};
 const shufArr=a=>{for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a};
 function card(q,i){
  const c=h("div","qc"),t=h("textarea","f");t.rows=3;t.value=q.t||"";
- let type=q.type||"mc",cor=q.c||0,hasImg=!!q.img;
+ let type=q.type||"mc",cor=q.c||0,hasImg=!!q.img,hasR=!!q.rimg;
  const typeSel=mk([["mc","Multiple choice"],["tf","True or false"]],type),timeSel=mk([5,10,20,30,60,90,120].map(x=>[x,x+" seconds"]),q.time||20),ptsSel=mk([[1,"Standard points"],[2,"Double points"]],q.pts||1);
  const os=[0,1,2,3].map(k=>{const x=h("input","f");x.placeholder="Option "+(k+1);x.value=(q.type==="tf"?"":(q.o||[])[k])||"";return x});
  const st=h("span","k",""),im=h("div",""),ans=h("div","");
@@ -33,11 +33,14 @@ function card(q,i){
  const drawAns=()=>{ans.replaceChildren();if(type==="tf"){["True","False"].forEach((lab,k)=>ans.append(radioRow(k,h("span","",lab))))}else{[0,1,2,3].forEach(k=>ans.append(radioRow(k,os[k])));ans.append(btn("Shuffle options",shuffle))}};
  typeSel.onchange=()=>{type=typeSel.value;if(type==="tf")cor=Math.min(cor,1);drawAns()};drawAns();
  const sc=h("textarea","f");sc.rows=2;sc.placeholder="Behind-the-scenes note (shown after the answer)";sc.value=q.s||"";
- const save=async()=>{try{await db.doc("quizzes/"+cur+"/questions/"+q.id).set({t:t.value.trim(),o:type==="tf"?["True","False"]:os.map(x=>x.value.trim()),c:cor,s:sc.value.trim(),n:q.n,img:hasImg,type,time:Number(timeSel.value),pts:Number(ptsSel.value)});st.textContent="Saved"}catch(e){st.textContent="Could not save: "+(e.code||e.message)}};
+ const save=async()=>{try{await db.doc("quizzes/"+cur+"/questions/"+q.id).set({t:t.value.trim(),o:type==="tf"?["True","False"]:os.map(x=>x.value.trim()),c:cor,s:sc.value.trim(),n:q.n,img:hasImg,rimg:hasR,type,time:Number(timeSel.value),pts:Number(ptsSel.value)});st.textContent="Saved"}catch(e){st.textContent="Could not save: "+(e.code||e.message)}};
  const showImg=async()=>{im.replaceChildren();if(hasImg){try{const d=await db.doc("quizImages/"+q.id).get();if(d.exists){const e=h("img","qimg");e.src=d.data().url;im.append(e)}}catch(e){}}};showImg();
+ const rim=h("div",""),showR=async()=>{rim.replaceChildren();if(hasR){try{const d=await db.doc("quizImages/"+q.id+"-r").get();if(d.exists){const e=h("img","qimg");e.src=d.data().url;rim.append(e)}}catch(e){}}};showR();
+ const fr=h("input");fr.type="file";fr.accept="image/*";
+ fr.onchange=async()=>{const f=fr.files[0];if(!f)return;st.textContent="Resizing…";try{const url=await shrink(f);await db.doc("quizImages/"+q.id+"-r").set({url});hasR=true;await save();await showR();st.textContent="Reveal image saved"}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}};
  const fi=h("input");fi.type="file";fi.accept="image/*";
  fi.onchange=async()=>{const f=fi.files[0];if(!f)return;st.textContent="Resizing…";try{const url=await shrink(f);await db.doc("quizImages/"+q.id).set({url});hasImg=true;await save();await showImg();st.textContent="Image saved ("+Math.round(url.length*0.75/1000)+" KB)"}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}};
- c.append(h("p","k","Question "+(i+1)),typeSel,timeSel,ptsSel,t,ans,h("p","k","Tick the circle next to the correct answer"),sc,im,fi,h("br"),
+ c.append(h("p","k","Question "+(i+1)),typeSel,timeSel,ptsSel,t,ans,h("p","k","Tick the circle next to the correct answer"),sc,im,fi,h("p","k","Reveal image (optional, shown with the answer)"),rim,fr,btn("Remove reveal image",async()=>{try{await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}hasR=false;await save();showR()}),h("br"),
   btn("Save question",save),btn("Up",()=>move(i,-1)),btn("Down",()=>move(i,1)),btn("Remove image",async()=>{try{await db.doc("quizImages/"+q.id).delete()}catch(e){}hasImg=false;await save();showImg()}),sure("dq"+q.id,"Delete question",()=>delQ(q)),st);
  return c}
 async function shuffleAll(){for(const q of qs){if((q.type||"mc")!=="mc"||!q.o)continue;const arr=shufArr(q.o.map((v,k)=>({v,c:k===q.c})));await db.doc("quizzes/"+cur+"/questions/"+q.id).update({o:arr.map(a=>a.v),c:arr.findIndex(a=>a.c)})}await refresh();draw()}
@@ -84,7 +87,7 @@ function editor(){
 function draw(){try{$.replaceChildren();if(msg)$.append(h("p","k",msg));
  if(!unlocked){const i=h("input","f");i.type="password";i.placeholder="Host password";const go=async()=>{try{await hostLogin(i.value);unlocked=true;msg=""}catch(e){msg="Wrong password."}draw()};i.onkeydown=e=>{if(e.key==="Enter")go()};$.append(h("h1","","Admin login"),i,btn("Unlock",go));return}
  if(cur)editor();else listView()}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
-(async()=>{try{({db}=await connect(e=>{msg="Database error: "+e.code;draw()}))}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
+(async()=>{try{({db,isHost}=await connect(e=>{msg="Database error: "+e.code;draw()}));unlocked=isHost}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
  db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(unlocked&&!cur)draw()});
  draw()})();
 </script></body></html>
