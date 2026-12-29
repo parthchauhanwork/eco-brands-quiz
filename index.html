@@ -3,11 +3,11 @@
 <title>Eco-Brands Quest</title><link rel="stylesheet" href="style.css">
 </head><body><div id="app"><p>Connecting…</p></div>
 <script type="module">
-import{LIM,Q,h,btn,tm,pts,score,ranking,lbEl,tiles,connect,stamp,live}from"./common.js?v=3";
+import{LIM,Q,h,btn,tm,pts,score,ranking,lbEl,tiles,connect,stamp,live,loadQuiz}from"./common.js?v=4";
 if(location.hash==="#host")location.replace("host.html");
 addEventListener("hashchange",()=>{if(location.hash==="#host")location.replace("host.html")});
 const $=document.getElementById("app");
-let db,uid,state={phase:"lobby",q:0,t0:0},ans=[],me={name:"",a:{}},seen=0,tick,msg="",seenDoc=false;
+let db,uid,state={phase:"lobby",q:0,t0:0},ans=[],me={name:"",a:{}},seen=0,tick,msg="",seenDoc=false,loaded="";
 async function saveMe(){try{await db.doc("answers/"+uid).set({...me,ts:stamp()})}catch(e){msg="Could not save your answer. Check your connection.";render()}}
 function pick(i){const el=Date.now()-seen;if(me.a[state.q]||el>LIM*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
 function render(){
@@ -17,6 +17,7 @@ function render(){
   if(s.phase!=="lobby"){$.append(h("h1","","Quiz in progress"),h("p","","This quiz has already started. Ask your host to start a new game."));return}
   const i=h("input");i.placeholder="Your name";i.maxLength=20;
   $.append(h("h1","","Eco-Brands Quest"),h("p","","Enter your name to join."),i,btn("Join",()=>{const n=i.value.trim();if(n){me={name:n,a:{}};msg="";saveMe();render()}}));return}
+ if(!Q.length&&s.phase!=="lobby"){$.append(h("p","","Loading the quiz…"));return}
  const rk=ranking(ans).findIndex(x=>x.id===uid)+1;
  if(s.phase==="lobby")$.append(h("h1","","You're in, "+me.name),h("p","","Waiting for the host to start. Keep this page open: the first question appears by itself."));
  else if(s.phase==="question"){const mine=me.a[s.q];$.append(h("p","k","Question "+(s.q+1)+" of "+Q.length),tm());
@@ -29,7 +30,7 @@ function render(){
  const to=setTimeout(()=>{$.replaceChildren(h("p","","Can't connect. Check your internet."))},10000);
  try{({db,uid}=await connect(e=>{msg="Database error: "+e.code;render()}));clearTimeout(to)}catch(e){clearTimeout(to);$.replaceChildren(h("p","","Could not connect: "+e.message));return}
  try{const m=await db.doc("answers/"+uid).get();if(m.exists){const d=m.data();me={name:d.name,a:d.a||{}};seenDoc=true}}catch(e){}
- db.doc("game/state").onSnapshot(sn=>{const d=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};const ch=d.phase!==state.phase||d.q!==state.q;state=d;if(ch){const el=Date.now()-d.t0;seen=(d.phase==="question"&&el>=0&&el<4000)?d.t0:Date.now()}render()});
+ db.doc("game/state").onSnapshot(sn=>{const d=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};const ch=d.phase!==state.phase||d.q!==state.q;state=d;if(d.quiz&&d.quiz!==loaded){loaded=d.quiz;loadQuiz(db,d.quiz).then(render).catch(e=>{msg="Could not load the quiz: "+(e.code||e.message);render()})}if(ch){const el=Date.now()-d.t0;seen=(d.phase==="question"&&el>=0&&el<4000)?d.t0:Date.now()}render()});
  db.collection("answers").onSnapshot(sn=>{ans=sn.docs.map(d=>({...d.data(),id:d.id}));
   const my=ans.find(p=>p.id===uid);
   if(my){seenDoc=true;if(me.name)me={name:my.name,a:my.a||{}}}else if(seenDoc&&me.name){me={name:"",a:{}};seenDoc=false;msg="You were removed from this game."}

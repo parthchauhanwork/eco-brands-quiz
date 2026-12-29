@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz admin</title><link rel="stylesheet" href="style.css">
+<style>.f{width:100%;box-sizing:border-box;font:500 18px system-ui;padding:10px;border-radius:10px;border:2px solid var(--ac);background:var(--bg);color:var(--fg);margin:4px 0}.qc{background:var(--card);border-radius:16px;padding:16px;margin:14px 0}.qimg{max-width:240px;max-height:160px;margin:6px 0}.b{font-size:16px;padding:10px 16px}</style>
+</head><body><div id="app"><p>Connecting…</p></div>
+<script type="module">
+import{h,btn,connect,hostLogin}from"./common.js?v=4";
+import{SEED}from"./seed.js?v=4";
+const $=document.getElementById("app");
+let db,unlocked=false,msg="",quizzes=[],cur=null,qs=[],ask="";
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const sure=(key,label,fn)=>btn(ask===key?"Tap again to confirm":label,()=>{if(ask===key){ask="";fn()}else{ask=key;draw();setTimeout(()=>{if(ask===key){ask="";draw()}},4000)}});
+const refresh=async()=>{const s=await db.collection("quizzes/"+cur+"/questions").get();qs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.n-b.n)};
+const open=async id=>{cur=id;msg="";await refresh();draw()};
+async function shrink(file){const bmp=await createImageBitmap(file);let w=Math.min(800,bmp.width),q=0.8,url="";
+ for(let i=0;i<10;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);url=cv.toDataURL("image/jpeg",q);if(url.length*0.75<=140000)break;if(q>0.5)q-=0.1;else w=Math.round(w*0.8)}
+ return url}
+async function seed(){const id=nid();await db.doc("quizzes/"+id).set({title:"Eco-Brands Quest (starter)",created:Date.now()});let n=0;for(const[t,o,c,s]of SEED)await db.doc("quizzes/"+id+"/questions/"+nid()).set({t,o,c,s,n:n++,img:false})}
+async function delQuiz(id){cur=id;await refresh();for(const q of qs){try{await db.doc("quizImages/"+q.id).delete()}catch(e){}await db.doc("quizzes/"+id+"/questions/"+q.id).delete()}await db.doc("quizzes/"+id).delete();cur=null;draw()}
+async function addQ(){await db.doc("quizzes/"+cur+"/questions/"+nid()).set({t:"New question",o:["","","",""],c:0,s:"",n:qs.length?Math.max(...qs.map(x=>x.n))+1:0,img:false});await refresh();draw()}
+async function delQ(q){try{await db.doc("quizImages/"+q.id).delete()}catch(e){}await db.doc("quizzes/"+cur+"/questions/"+q.id).delete();await refresh();draw()}
+async function move(i,d){const a=qs[i],b=qs[i+d];if(!b)return;await db.doc("quizzes/"+cur+"/questions/"+a.id).update({n:b.n});await db.doc("quizzes/"+cur+"/questions/"+b.id).update({n:a.n});await refresh();draw()}
+function card(q,i){
+ const c=h("div","qc"),t=h("textarea","f");t.rows=3;t.value=q.t||"";
+ const os=[0,1,2,3].map(k=>{const x=h("input","f");x.placeholder="Option "+(k+1);x.value=(q.o||[])[k]||"";return x});
+ let cor=q.c||0;
+ const rows=[0,1,2,3].map(k=>{const r=h("input");r.type="radio";r.name="c"+q.id;r.checked=k===cor;r.onchange=()=>{cor=k};const d=h("div","");d.style.cssText="display:flex;gap:10px;align-items:center";d.append(r,os[k]);return d});
+ const sc=h("textarea","f");sc.rows=2;sc.placeholder="Behind-the-scenes note (shown after the answer)";sc.value=q.s||"";
+ const st=h("span","k",""),im=h("div","");let hasImg=!!q.img;
+ const save=async()=>{try{await db.doc("quizzes/"+cur+"/questions/"+q.id).set({t:t.value.trim(),o:os.map(x=>x.value.trim()),c:cor,s:sc.value.trim(),n:q.n,img:hasImg});st.textContent="Saved"}catch(e){st.textContent="Could not save: "+(e.code||e.message)}};
+ const showImg=async()=>{im.replaceChildren();if(hasImg){try{const d=await db.doc("quizImages/"+q.id).get();if(d.exists){const e=h("img","qimg");e.src=d.data().url;im.append(e)}}catch(e){}}};showImg();
+ const fi=h("input");fi.type="file";fi.accept="image/*";
+ fi.onchange=async()=>{const f=fi.files[0];if(!f)return;st.textContent="Resizing…";try{const url=await shrink(f);await db.doc("quizImages/"+q.id).set({url});hasImg=true;await save();await showImg();st.textContent="Image saved ("+Math.round(url.length*0.75/1000)+" KB)"}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}};
+ c.append(h("p","k","Question "+(i+1)),t,...rows,h("p","k","Tick the circle next to the correct answer"),sc,im,fi,h("br"),
+  btn("Save question",save),btn("Up",()=>move(i,-1)),btn("Down",()=>move(i,1)),btn("Remove image",async()=>{try{await db.doc("quizImages/"+q.id).delete()}catch(e){}hasImg=false;await save();showImg()}),sure("dq"+q.id,"Delete question",()=>delQ(q)),st);
+ return c}
+function listView(){
+ const t=h("input","f");t.placeholder="New quiz title";
+ $.append(h("h1","","Quiz admin"),h("div","card",h("p","k","Create a quiz"),t,btn("Create",async()=>{const n=t.value.trim();if(!n)return;const id=nid();await db.doc("quizzes/"+id).set({title:n,created:Date.now()});open(id)})));
+ quizzes.forEach(z=>$.append(h("div","card",h("h3","",z.title||"Untitled"),btn("Edit",()=>open(z.id)),sure("dz"+z.id,"Delete quiz",()=>delQuiz(z.id)))));
+ if(!quizzes.length)$.append(h("div","card",h("p","","No quizzes yet."),btn("Add the Eco-Brands starter quiz",seed)));
+ const a=h("a","k","Back to host screen");a.href="host.html";$.append(a)}
+function editor(){
+ const z=quizzes.find(x=>x.id===cur)||{},tt=h("input","f");tt.value=z.title||"";
+ $.append(btn("All quizzes",()=>{cur=null;draw()}),h("p","k","Quiz title"),tt,btn("Save title",()=>db.doc("quizzes/"+cur).set({title:tt.value.trim()||"Untitled",created:z.created||Date.now()})),h("p","","Save each question after editing it. Images are shrunk to about 140 KB automatically."));
+ qs.forEach((q,i)=>$.append(card(q,i)));$.append(btn("Add question",addQ))}
+function draw(){try{$.replaceChildren();if(msg)$.append(h("p","k",msg));
+ if(!unlocked){const i=h("input","f");i.type="password";i.placeholder="Host password";const go=async()=>{try{await hostLogin(i.value);unlocked=true;msg=""}catch(e){msg="Wrong password."}draw()};i.onkeydown=e=>{if(e.key==="Enter")go()};$.append(h("h1","","Admin login"),i,btn("Unlock",go));return}
+ if(cur)editor();else listView()}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
+(async()=>{try{({db}=await connect(e=>{msg="Database error: "+e.code;draw()}))}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
+ db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(unlocked&&!cur)draw()});
+ draw()})();
+</script></body></html>

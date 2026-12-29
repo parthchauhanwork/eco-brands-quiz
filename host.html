@@ -4,10 +4,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head><body><div id="app"><p>Connecting…</p></div>
 <script type="module">
-import{LIM,Q,h,btn,tm,lbEl,tiles,connect,hostLogin,isActive,live}from"./common.js?v=3";
+import{LIM,Q,h,btn,tm,lbEl,tiles,connect,hostLogin,isActive,live,loadQuiz}from"./common.js?v=4";
 const $=document.getElementById("app"),JOIN=new URL("./",location.href).href;
-let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false;
-const put=async o=>{try{await db.doc("game/state").set(o)}catch(e){msg="Could not save: "+(e.code||e.message)+". Check the host email in the Firestore rules.";render()}};
+let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false,quizzes=[],curQuiz="",loadedQ="",imgCache={};
+const put=async o=>{try{await db.doc("game/state").set({...o,quiz:curQuiz})}catch(e){msg="Could not save: "+(e.code||e.message)+". Check the host email in the Firestore rules.";render()}};
 const act=()=>ans.filter(isActive);const got=q=>act().filter(p=>p.a&&p.a[q]).length;const allIn=q=>{const A=act();return A.length>0&&A.every(p=>p.a&&p.a[q])};
 function revealNow(){const s=state;if(s.phase!=="question"||advancing)return;advancing=true;put({phase:"reveal",q:s.q,t0:s.t0})}
 const rm=async id=>{try{await db.doc("answers/"+id).delete()}catch(e){}};
@@ -15,26 +15,37 @@ async function newGame(){await put({phase:"lobby",q:0,t0:0});for(const p of ans)
 const sure=(key,label,fn)=>btn(ask===key?"Tap again to confirm":label,()=>{if(ask===key){ask="";fn()}else{ask=key;render();setTimeout(()=>{if(ask===key){ask="";render()}},4000)}});
 const endQuiz=()=>put({phase:"final",q:state.q,t0:0});
 const qr=()=>{const d=h("div","qr");try{new QRCode(d,{text:JOIN,width:240,height:240})}catch(e){d.textContent=JOIN}return d};
+function sync(){if(curQuiz&&curQuiz!==loadedQ){loadedQ=curQuiz;loadQuiz(db,curQuiz).then(render).catch(e=>{msg="Could not load quiz: "+(e.code||e.message);render()})}}
+async function imgFor(q){if(!q||!q[5])return"";if(imgCache[q[4]]!==undefined)return imgCache[q[4]];try{const d=await db.doc("quizImages/"+q[4]).get();imgCache[q[4]]=d.exists?d.data().url:""}catch(e){imgCache[q[4]]=""}return imgCache[q[4]]}
+const imgEl=q=>{const w=h("div","");if(q&&q[5])imgFor(q).then(u=>{if(u){const i=h("img","qimg");i.src=u;w.prepend(i)}});return w};
+function quizPick(){if(!quizzes.length)return h("p","","No quizzes yet. Open Admin below to add one.");
+ const sel=h("select");sel.style.cssText="font:600 20px system-ui;padding:10px;border-radius:10px;max-width:100%";
+ quizzes.forEach(z=>{const o=h("option","",z.title||"Untitled");o.value=z.id;if(z.id===curQuiz)o.selected=true;sel.append(o)});
+ sel.onchange=()=>{curQuiz=sel.value;sync();put({phase:"lobby",q:0,t0:0})};
+ return h("div","card",h("p","k","Quiz"),sel,h("p","",Q.length+" questions"))}
+const adminLink=()=>{const a=h("a","k","Admin: edit quizzes");a.href="admin.html";a.style.cssText="display:block;margin-top:30px";return a};
 function render(){try{draw()}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
 function draw(){
  clearInterval(tick);$.replaceChildren();if(msg)$.append(h("p","k",msg));
  if(!unlocked){const i=h("input");i.type="password";i.placeholder="Host password";
-  const go=async()=>{try{await hostLogin(i.value);unlocked=true;msg=""}catch(e){msg="Wrong password."}render()};
+  const go=async()=>{try{await hostLogin(i.value);unlocked=true;msg="";if(state.phase==="lobby")put({phase:"lobby",q:0,t0:0})}catch(e){msg="Wrong password."}render()};
   i.onkeydown=e=>{if(e.key==="Enter")go()};$.append(h("h1","","Host login"),i,btn("Unlock host view",go));return}
  const s=state,q=Q[s.q]||Q[0];
+ if(!Q.length&&s.phase!=="lobby"){$.append(h("p","","Loading quiz…"));return}
  if(s.phase==="lobby"){tick=setInterval(render,5000);const names=h("div","card names");ans.forEach(p=>{const on=isActive(p),c=h("span","",p.name+(on?"":" (offline)")+" "),x=h("button","","×");x.title="Remove player";x.style.cssText="border:0;background:none;color:inherit;font-size:20px;cursor:pointer";x.onclick=()=>rm(p.id);if(!on)c.style.opacity=".5";c.append(x);names.append(c)});
-  $.append(h("p","k","Eco-Brands Quest"),h("h1","","Join on your phone"),qr(),h("p","k",JOIN),names,h("p","",act().length+" online, "+ans.length+" in list"),btn("Start quiz",async()=>{for(const p of ans)if(!isActive(p))await rm(p.id);put({phase:"question",q:0,t0:Date.now()})}),sure("clear","Remove all players",async()=>{for(const p of ans)await rm(p.id)}))}
- else if(s.phase==="question"){const n=got(s.q);
-  $.append(h("p","k","Question "+(s.q+1)+" of "+Q.length),tm(),h("h2","",q[0]),tiles(q,"show"),h("p","","Answers in: "+n+" of "+act().length),btn("Skip",revealNow),sure("end","End quiz and show results",endQuiz));
+  $.append(h("p","k","Eco-Brands Quest"),h("h1","","Join on your phone"),qr(),h("p","k",JOIN),names,h("p","",act().length+" online, "+ans.length+" in list"),quizPick(),btn("Start quiz",async()=>{if(!Q.length){msg="Choose a quiz with questions first.";render();return}for(const p of ans)if(!isActive(p))await rm(p.id);put({phase:"question",q:0,t0:Date.now()})}),sure("clear","Remove all players",async()=>{for(const p of ans)await rm(p.id)}),adminLink())}
+ else if(s.phase==="question"){const n=got(s.q);imgFor(Q[s.q+1]);
+  $.append(h("p","k","Question "+(s.q+1)+" of "+Q.length),tm(),imgEl(q),h("h2","",q[0]),tiles(q,"show"),h("p","","Answers in: "+n+" of "+act().length),btn("Skip",revealNow),sure("end","End quiz and show results",endQuiz));
   const run=()=>{const r=Math.ceil((LIM*1000-(Date.now()-s.t0))/1000);const t=document.getElementById("tm");if(t)t.textContent=Math.max(r,0);if(r<=0||allIn(s.q)){clearInterval(tick);revealNow()}};run();tick=setInterval(run,250);
   if(allIn(s.q))revealNow()}
  else if(s.phase==="reveal"){const cn=[0,0,0,0];live(ans).forEach(p=>{const v=p.a&&p.a[s.q];if(v)cn[v.c]++});const last=s.q+1>=Q.length;
-  $.append(h("p","k","Answer"),h("h2","",q[0]),tiles(q,"rev",cn),h("div","card",h("p","","Behind the scenes: "+q[3])),h("h2","","Leaderboard"),lbEl(ans,5),btn(last?"Final results":"Next question",()=>put(last?{phase:"final",q:s.q,t0:0}:{phase:"question",q:s.q+1,t0:Date.now()})),sure("end","End quiz and show results",endQuiz))}
+  $.append(h("p","k","Answer"),imgEl(q),h("h2","",q[0]),tiles(q,"rev",cn),h("div","card",h("p","","Behind the scenes: "+q[3])),h("h2","","Leaderboard"),lbEl(ans,5),btn(last?"Final results":"Next question",()=>put(last?{phase:"final",q:s.q,t0:0}:{phase:"question",q:s.q+1,t0:Date.now()})),sure("end","End quiz and show results",endQuiz))}
  else $.append(h("p","k","Final results"),h("h1","","Winners"),lbEl(ans,10),sure("new","New game (keep players)",newGame));
 }
 (async()=>{
  try{({db}=await connect(e=>{msg="Database error: "+e.code;render()}))}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
- db.doc("game/state").onSnapshot(sn=>{state=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};advancing=false;render()});
+ db.doc("game/state").onSnapshot(sn=>{state=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};advancing=false;if(state.quiz&&state.quiz!==curQuiz)curQuiz=state.quiz;sync();render()});
+ db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(!curQuiz&&quizzes.length){curQuiz=quizzes[0].id;sync();if(unlocked&&state.phase==="lobby")put({phase:"lobby",q:0,t0:0})}render()});
  db.collection("answers").onSnapshot(sn=>{ans=sn.docs.map(d=>({...d.data(),id:d.id}));if(unlocked)render()});
  render();
 })();
