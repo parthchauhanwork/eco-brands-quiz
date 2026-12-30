@@ -1,7 +1,7 @@
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,doc,setDoc,getDoc,getDocs,deleteDoc,updateDoc,serverTimestamp,collection,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import{FB,HOST_EMAIL}from"./firebase-config.js?v=6";
+import{FB,HOST_EMAIL}from"./firebase-config.js?v=8";
 export const LIM=20,SH=["▲","◆","●","■"];
 export let Q=[];
 export const h=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;k.flat().forEach(x=>e.append(x));return e};
@@ -18,7 +18,8 @@ export const lbEl=(ans,n)=>{const b=ranking(ans),c=h("div","card");b.slice(0,n).
 export const fbtn=(t,f,c="btn-primary")=>{const b=h("button","btn "+c,t);b.onclick=f;return b};
 export const ptsPill=q=>h("div","pill"+(q[7]===2?" double":""),q[7]===2?"2× Double":"Standard");
 export const noteCard=t=>h("div","note-card",h("div","note-header","💡 Behind the scenes"),h("p","note-text",t));
-export const lbRows=(ans,n)=>{const c=h("div","leaderboard");ranking(ans).slice(0,n).forEach((x,i)=>c.append(h("div","lb-row",h("span","","#"+(i+1)+" "+x.n),h("span","",x.s+" pts"))));if(!c.children.length)c.append(h("p","muted","No players yet."));return c};
+export const podium=ans=>h("div","podium",...ranking(ans).slice(0,3).map((x,i)=>h("span","pill",["🥇","🥈","🥉"][i]+" "+x.n+" · "+x.s)));
+export const lbRows=(ans,n)=>{const c=h("div","leaderboard");ranking(ans).slice(0,n).forEach((x,i)=>c.append(h("div","lb-row",h("span","lb-rank","#"+(i+1)),h("span","lb-name",x.n),h("span","lb-pts",x.s+" pts"))));if(!c.children.length)c.append(h("p","muted","No players yet."));return c};
 export function fit(){const c=document.querySelector(".quiz-card");if(!c)return;const b=document.body;b.style.setProperty("--fit",1);c.style.overflowY="hidden";if(!b.classList.contains("locked-view"))return;let f=1;for(let i=0;i<10&&c.scrollHeight>c.clientHeight+1&&f>.55;i++){f-=.05;b.style.setProperty("--fit",f.toFixed(2))}if(c.scrollHeight>c.clientHeight+1)c.style.overflowY="auto"}
 const imgC={};
 export async function getImg(db,key){if(imgC[key]!==undefined)return imgC[key];try{const d=await db.doc("quizImages/"+key).get();imgC[key]=d.exists?d.data().url:""}catch(e){imgC[key]=""}return imgC[key]}
@@ -36,3 +37,8 @@ export async function connect(onErr){
 }
 export async function hostLogin(pw){const c=await signInWithEmailAndPassword(auth,HOST_EMAIL,pw);return c.user.uid}
 export async function loadQuiz(db,id){const s=await db.collection("quizzes/"+id+"/questions").get();const a=s.docs.map(d=>({...d.data(),id:d.id})).sort((x,y)=>x.n-y.n);Q=a.map(d=>[d.t,d.o,d.c,d.s||"",d.id,!!d.img,d.time||20,d.pts||1,d.type||"mc",!!d.rimg]);return Q}
+export const THEMES=[["midnight","Midnight Dark"],["light","Crisp Light"],["saffron","Royal Saffron"],["emerald","Emerald Forest"]];
+export const getTheme=()=>{try{return localStorage.getItem("quiztheme")||"midnight"}catch(e){return"midnight"}};
+export const setTheme=v=>{try{localStorage.setItem("quiztheme",v)}catch(e){}document.body.dataset.theme=v};
+export const themeBar=()=>{const s=h("select");s.style.cssText="width:auto;margin-bottom:.6rem";THEMES.forEach(([v,l])=>{const o=h("option","","Theme: "+l);o.value=v;if(v===getTheme())o.selected=true;s.append(o)});s.onchange=()=>setTheme(s.value);return s};
+if(document.body)document.body.dataset.theme=getTheme();

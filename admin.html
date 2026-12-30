@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz admin</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fluid.css">
+</head><body data-theme="midnight"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
+<script type="module">
+import{h,fbtn,connect,hostLogin,hostLogout,tiles,noteCard}from"./common.js?v=8";
+import{SEED}from"./seed.js?v=8";
+const $=document.getElementById("app");
+let db,isHost,unlocked=false,msg="",quizzes=[],cur=null,qs=[],sel=0,E=null,dirty=false,imgs={q:"",r:""},ask="",theme="midnight";
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const refresh=async()=>{const s=await db.collection("quizzes/"+cur+"/questions").get();qs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.n-b.n)};
+async function shrink(file){const bmp=await createImageBitmap(file);let w=Math.min(800,bmp.width),q=0.8,url="";
+ for(let i=0;i<10;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);url=cv.toDataURL("image/jpeg",q);if(url.length*0.75<=140000)break;if(q>0.5)q-=0.1;else w=Math.round(w*0.8)}
+ return url}
+async function seed(){const id=nid();await db.doc("quizzes/"+id).set({title:"Eco-Brands Quest (starter)",created:Date.now()});let n=0;for(const[t,o,c,s]of SEED)await db.doc("quizzes/"+id+"/questions/"+nid()).set({t,o,c,s,n:n++,img:false})}
+async function delQuiz(id){cur=id;await refresh();for(const q of qs){try{await db.doc("quizImages/"+q.id).delete();await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}await db.doc("quizzes/"+id+"/questions/"+q.id).delete()}await db.doc("quizzes/"+id).delete();cur=null;draw()}
+const TEMPLATE='type,question,option1,option2,option3,option4,correct,time,points,note\nmultiple,"Which seal uses a red-eyed tree frog?",Fairtrade,Rainforest Alliance,FSC,USDA Organic,2,20,standard,"Tree frogs signal healthy forests."\ntruefalse,"Cotton is a natural fibre.",,,,,true,10,double,\n';
+const csvParse=t=>{t=t.replace(/^\uFEFF/,"");const rows=[];let row=[],f="",q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===","){row.push(f);f=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&t[i+1]==="\n")i++;row.push(f);f="";rows.push(row);row=[]}else f+=ch}
+ if(f!==""||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()!==""))};
+function validate(rows){const hd=rows[0].map(x=>x.trim().toLowerCase());const col=n=>hd.indexOf(n);
+ return rows.slice(1).map((r,i)=>{const g=n=>(r[col(n)]||"").trim(),e=[];
+  const ty=g("type").toLowerCase().replace(/[^a-z]/g,""),type=["truefalse","tf","trueorfalse"].includes(ty)?"tf":["multiple","mc","multiplechoice",""].includes(ty)?"mc":null;
+  if(!type)e.push("type must be multiple or truefalse");
+  const t=g("question");if(!t)e.push("question is empty");
+  let o=[],c=0;
+  if(type==="tf"){o=["True","False"];const v=g("correct").toLowerCase();if(["true","t","yes","1"].includes(v))c=0;else if(["false","f","no","2"].includes(v))c=1;else e.push("correct must be true or false")}
+  else if(type==="mc"){o=[1,2,3,4].map(k=>g("option"+k));while(o.length&&!o[o.length-1])o.pop();if(o.length<2||o.some(x=>!x))e.push("need 2 to 4 options with no gaps");const v=parseInt(g("correct"),10);if(!(v>=1&&v<=o.length))e.push("correct must be a number from 1 to "+o.length);else c=v-1}
+  const tm=g("time")===""?20:parseInt(g("time"),10);if(!(tm>=5&&tm<=240))e.push("time must be 5 to 240 seconds");
+  const pr=g("points").toLowerCase().replace(/\s/g,""),pts=["","standard","1","normal"].includes(pr)?1:["double","2","x2","2x","doublepoints"].includes(pr)?2:null;if(pts===null)e.push("points must be standard or double");
+  return{line:i+2,e,q:{t,o,c,s:g("note"),img:false,type:type||"mc",time:tm,pts:pts||1}}})}
+
+const sure=(key,label,fn,cls="btn-ghost")=>fbtn(ask===key?"Tap again to confirm":label,()=>{if(ask===key){ask="";fn()}else{ask=key;draw();setTimeout(()=>{if(ask===key){ask="";draw()}},4000)}},cls);
+const qpath=id=>"quizzes/"+cur+"/questions/"+id;
+const shufArr=a=>{for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a};
+const seg=(opts,val,fn)=>{const d=h("div","");d.style.cssText="display:flex;gap:.4rem;flex-wrap:wrap";opts.forEach(([v,l])=>{const b=h("button","btn "+(String(v)===String(val)?"btn-primary":"btn-secondary"),l);b.style.padding=".4rem .8rem";b.onclick=()=>fn(v);d.append(b)});return d};
+const setTheme=async v=>{theme=v;document.body.dataset.theme=v;try{await db.doc("game/state").update({theme:v})}catch(e){try{await db.doc("game/state").set({phase:"lobby",q:0,t0:0,theme:v})}catch(e2){}}};
+const mark=()=>{dirty=true;const s=document.getElementById("st");if(s)s.textContent="Unsaved changes"};
+async function loadE(){imgs={q:"",r:""};if(!qs[sel]){E=null;return}const q=qs[sel];E={...q,o:(q.o||["","","",""]).slice(),type:q.type||"mc",time:q.time||20,pts:q.pts||1,c:q.c||0,s:q.s||"",t:q.t||""};while(E.o.length<4)E.o.push("");dirty=false;
+ const id=E.id;for(const[k,key,flag]of[["q",id,q.img],["r",id+"-r",q.rimg]])if(flag)db.doc("quizImages/"+key).get().then(d=>{if(d.exists&&E&&E.id===id){imgs[k]=d.data().url;draw()}}).catch(()=>{})}
+async function saveE(){if(!E||!dirty)return;const st=document.getElementById("st");try{const body={t:E.t.trim(),o:E.type==="tf"?["True","False"]:E.o.map(x=>x.trim()),c:E.c,s:E.s.trim(),n:E.n,img:!!E.img,rimg:!!E.rimg,type:E.type,time:E.time,pts:E.pts};await db.doc(qpath(E.id)).set(body);qs[sel]={...qs[sel],...body};dirty=false;if(st)st.textContent="Saved"}catch(e){if(st)st.textContent="Could not save: "+(e.code||e.message)}}
+const open=async id=>{cur=id;sel=0;msg="";await refresh();await loadE();draw()};
+async function pickQ(i){await saveE();sel=i;await loadE();draw()}
+async function addQ(){await saveE();await db.doc(qpath(nid())).set({t:"New question",o:["","","",""],c:0,s:"",n:qs.length?Math.max(...qs.map(x=>x.n))+1:0,img:false,rimg:false,type:"mc",time:20,pts:1});await refresh();sel=qs.length-1;await loadE();draw()}
+async function delQ(){const id=E.id;for(const k of[id,id+"-r"])try{await db.doc("quizImages/"+k).delete()}catch(e){}await db.doc(qpath(id)).delete();dirty=false;await refresh();sel=Math.max(0,Math.min(sel,qs.length-1));await loadE();draw()}
+async function move(i,d){await saveE();const a=qs[i],b=qs[i+d];if(!b)return;await db.doc(qpath(a.id)).update({n:b.n});await db.doc(qpath(b.id)).update({n:a.n});await refresh();sel=i+d;await loadE();draw()}
+async function shuffleAll(){await saveE();for(const q of qs){if((q.type||"mc")!=="mc"||!q.o)continue;const arr=shufArr(q.o.map((v,k)=>({v,c:k===q.c})));await db.doc(qpath(q.id)).update({o:arr.map(a=>a.v),c:arr.findIndex(a=>a.c)})}await refresh();await loadE();draw()}
+async function upload(key,f,st){st.textContent="Resizing…";try{const url=await shrink(f),flag=key==="r"?"rimg":"img";await db.doc("quizImages/"+E.id+(key==="r"?"-r":"")).set({url});imgs[key]=url;E[flag]=true;dirty=true;await saveE();draw()}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}}
+async function removeImg(key){const flag=key==="r"?"rimg":"img";try{await db.doc("quizImages/"+E.id+(key==="r"?"-r":"")).delete()}catch(e){}imgs[key]="";E[flag]=false;dirty=true;await saveE();draw()}
+const prevQ=()=>[E.t||"…",E.type==="tf"?["True","False"]:E.o.map(x=>x||"…"),E.c,E.s,E.id,false,E.time,E.pts,E.type,false];
+function pv(){const p=document.getElementById("pv");if(!p)return;p.replaceChildren(h("h3","","Preview (answer reveal)"),h("h2","question-text",E.t||"…"),tiles(prevQ(),"rev"),...(E.s?[noteCard(E.s)]:[]))}
+function zone(label,key){const d=h("div",""),box=h("div","drop"),st=document.getElementById("st")||h("span","","");const fi=h("input");fi.type="file";fi.accept="image/*";fi.style.display="none";fi.onchange=()=>{if(fi.files[0])upload(key,fi.files[0],st)};
+ if(imgs[key]){const im=h("img");im.src=imgs[key];box.append(im)}else box.append(h("span","muted small","+ Add image"));box.onclick=()=>fi.click();
+ d.append(h("label","",label),box,fi);if(imgs[key])d.append(fbtn("Remove",()=>removeImg(key),"btn-ghost"));return d}
+function editor(){
+ const z=quizzes.find(x=>x.id===cur)||{},tt=h("input");tt.value=z.title||"";
+ const top=h("div","card",h("div","",fbtn("← All quizzes",async()=>{await saveE();cur=null;E=null;draw()},"btn-ghost")),h("label","","Quiz title"),tt,h("div","",fbtn("Save title",()=>db.doc("quizzes/"+cur).set({title:tt.value.trim()||"Untitled",created:z.created||Date.now()})),fbtn("Add question",addQ,"btn-secondary"),sure("shuf","Shuffle all answer positions",shuffleAll)));
+ const list=h("div","card",h("h3","","Questions ("+qs.length+")"));
+ qs.forEach((q,i)=>{const it=h("div","qitem"+(i===sel?" on":""),h("div","",(i+1)+". "+(q.t||"(empty)").slice(0,70)),h("div","muted small",[q.type==="tf"?"True/False":"Multiple choice",(q.time||20)+"s",q.pts===2?"2×":"",q.img?"🖼":"",q.rimg?"🎬":""].filter(Boolean).join(" · ")));
+  const mv=h("div","");mv.style.cssText="display:flex;gap:.3rem;margin-top:.3rem";[["▲",-1],["▼",1]].forEach(([l,d])=>{const b=h("button","btn btn-ghost",l);b.style.cssText="padding:.15rem .6rem;font-size:.75rem";b.onclick=e=>{e.stopPropagation();move(i,d)};mv.append(b)});it.append(mv);it.onclick=()=>pickQ(i);list.append(it)});
+ let right;
+ if(!E)right=h("div","card",h("p","muted","No questions yet. Press Add question."));
+ else{
+  const tq=h("textarea");tq.rows=3;tq.value=E.t;tq.oninput=()=>{E.t=tq.value;mark();pv()};
+  const ed=h("div","card",h("h3","","Question "+(sel+1)),h("label","","Question text"),tq,
+   h("label","","Type"),seg([["mc","Multiple choice"],["tf","True / False"]],E.type,v=>{E.type=v;if(v==="tf")E.c=Math.min(E.c,1);mark();draw()}),
+   h("label","","Time"),seg([5,10,20,30,60,90,120].map(x=>[x,x+"s"]),E.time,v=>{E.time=v;mark();draw()}),
+   h("label","","Points"),seg([[1,"Standard"],[2,"Double ×2"]],E.pts,v=>{E.pts=v;mark();draw()}),
+   h("label","","Answers (tap the tick to mark the correct one)"));
+  (E.type==="tf"?["True","False"]:E.o).forEach((o,k)=>{const row=h("div","optrow"),ok=h("button","okbtn"+(E.c===k?" on":""),"✓");ok.onclick=()=>{E.c=k;mark();draw()};
+   if(E.type==="tf")row.append(h("span","option-key",o[0]),h("span","",o),ok);else{const inp=h("input");inp.value=o;inp.placeholder="Option "+(k+1);inp.oninput=()=>{E.o[k]=inp.value;mark();pv()};row.append(h("span","option-key","ABCD"[k]),inp,ok)}ed.append(row)});
+  if(E.type==="mc")ed.append(fbtn("Shuffle options",()=>{const arr=shufArr(E.o.map((v,k)=>({v,c:k===E.c})));arr.forEach((a,k)=>{E.o[k]=a.v;if(a.c)E.c=k});mark();draw()},"btn-ghost"));
+  const sc=h("textarea");sc.rows=2;sc.placeholder="Behind-the-scenes note (shown after the answer)";sc.value=E.s;sc.oninput=()=>{E.s=sc.value;mark();pv()};
+  const st=h("span","muted small",dirty?"Unsaved changes":"");st.id="st";
+  ed.append(h("label","","Behind-the-scenes note"),sc,h("div","two",zone("Question image","q"),zone("Reveal image","r")),h("div","",fbtn("Save question",saveE),sure("dq","Delete question",delQ),st));
+  const pr=h("div","card");pr.id="pv";right=h("div","",ed,pr);setTimeout(pv,0)}
+ return h("div","",top,h("div","ed",list,right))}
+
+function importCard(){
+ const box=h("div","card"),out=h("div","");
+ const fi=h("input");fi.type="file";fi.accept=".csv,text/csv";
+ fi.onchange=async()=>{const f=fi.files[0];if(!f)return;out.replaceChildren();const rows=csvParse(await f.text());
+  if(rows.length<2||!rows[0].map(x=>x.trim().toLowerCase()).includes("question")){out.append(h("p","error-text","This does not look like the template: it needs a header row with a question column."));return}
+  const res=validate(rows),good=res.filter(r=>!r.e.length),tbl=h("table","");
+  res.forEach(r=>tbl.append(h("tr","",h("td","","Row "+r.line),h("td","",r.q.t.slice(0,60)),h("td","",r.e.length?"Fix: "+r.e.join("; "):"OK"))));
+  const s=h("select"),nw=h("option","","New quiz");nw.value="";s.append(nw);quizzes.forEach(z=>{const o=h("option","","Add to: "+(z.title||"Untitled"));o.value=z.id;s.append(o)});
+  const tt=h("input");tt.placeholder="Title for the new quiz";tt.value=f.name.replace(/\.csv$/i,"");
+  out.append(tbl,h("p","muted small",good.length+" of "+res.length+" rows are ready. Rows with problems are skipped."),s,tt,fbtn("Import "+good.length+" rows",async()=>{if(!good.length)return;let id=s.value,n=0;
+   if(id){cur=id;await refresh();n=qs.length?Math.max(...qs.map(x=>x.n))+1:0}else{id=nid();await db.doc("quizzes/"+id).set({title:tt.value.trim()||"Imported quiz",created:Date.now()})}
+   for(const r of good)await db.doc("quizzes/"+id+"/questions/"+nid()).set({...r.q,n:n++});await open(id)}))};
+ box.append(h("h3","","Import from CSV"),fbtn("Download template",()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([TEMPLATE],{type:"text/csv"}));a.download="quiz-template.csv";a.click()},"btn-secondary"),fi,out);return box}
+function listView(){
+ const t=h("input");t.placeholder="New quiz title";
+ const wrap=h("div","",h("div","card",h("h3","","Create a quiz"),t,fbtn("Create",async()=>{const n=t.value.trim();if(!n)return;const id=nid();await db.doc("quizzes/"+id).set({title:n,created:Date.now()});open(id)})));
+ const g=h("div","grid-3");quizzes.forEach(z=>g.append(h("div","card",h("h3","",z.title||"Untitled"),h("div","",fbtn("Edit",()=>open(z.id)),sure("dz"+z.id,"Delete",()=>delQuiz(z.id))))));
+ wrap.append(g,importCard());if(!quizzes.length)wrap.append(h("div","card",h("p","muted","No quizzes yet."),fbtn("Add the Eco-Brands starter quiz",seed)));return wrap}
+function topbar(){
+ const s=h("select");[["midnight","Midnight Dark"],["light","Crisp Light"],["saffron","Royal Saffron"],["emerald","Emerald Forest"]].forEach(([v,l])=>{const o=h("option","",l);o.value=v;if(v===theme)o.selected=true;s.append(o)});s.style.width="auto";s.onchange=()=>setTheme(s.value);
+ const a=h("a","btn btn-ghost","Host screen");a.href="host.html";
+ return h("header","top-bar",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("div","brand-title","Quiz admin"),h("div","brand-sub","Edit quizzes, questions and images"))),h("div","hud",s,a,fbtn("Sign out",async()=>{await hostLogout();location.reload()},"btn-ghost")))}
+function draw(){try{$.replaceChildren();document.body.dataset.theme=theme;
+ if(!unlocked){const i=h("input");i.type="password";i.placeholder="Host password";const go=async()=>{try{await hostLogin(i.value);unlocked=true;msg=""}catch(e){msg="Wrong password."}draw()};i.onkeydown=e=>{if(e.key==="Enter")go()};
+  $.append(h("main","center-screen",h("div","card auth-card",h("h1","brand-title","Admin login"),h("p","brand-sub","Same login as the host screen"),i,h("p","error-text",msg),fbtn("Unlock",go))));return}
+ $.append(h("div","page-wrap",topbar(),...(msg?[h("p","error-text",msg)]:[]),cur?editor():listView()))}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
+(async()=>{try{({db,isHost}=await connect(e=>{msg="Database error: "+e.code;draw()}));unlocked=isHost}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
+ db.doc("game/state").onSnapshot(sn=>{const t=sn.exists&&sn.data().theme;if(t&&t!==theme){theme=t;draw()}});
+ db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(unlocked&&!cur)draw()});
+ draw()})();
+</script></body></html>
