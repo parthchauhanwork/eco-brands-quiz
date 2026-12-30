@@ -1,55 +1,93 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Eco-Brands Quest</title><link rel="stylesheet" href="fluid.css">
-</head><body data-theme="midnight" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
-<script type="module">
-import{Q,h,fbtn,pts,score,ranking,live,tiles,ptsPill,noteCard,lbRows,media,fit,connect,stamp,loadQuiz}from"./common.js?v=6";
-import{openSettings,unlock,playCorrect,playWrong,playTick}from"./settings.js?v=6";
-if(location.hash==="#host")location.replace("host.html");
-addEventListener("hashchange",()=>{if(location.hash==="#host")location.replace("host.html")});
-addEventListener("resize",()=>fit());
-const $=document.getElementById("app");
-let db,uid,state={phase:"lobby",q:0,t0:0},ans=[],me={name:"",a:{}},seen=0,tick,msg="",seenDoc=false,loaded="",sounded="";
-async function saveMe(){try{await db.doc("answers/"+uid).set({...me,ts:stamp()})}catch(e){msg="Could not save your answer. Check your connection.";render()}}
-function pick(i){const el=Date.now()-seen,lim=(Q[state.q]||[])[6]||20;if(me.a[state.q]||el>lim*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
-const gear=()=>{const b=h("button","btn btn-ghost","⚙ Settings");b.style.cssText="padding:.35rem .7rem;font-size:.78rem";b.onclick=()=>openSettings({});return b};
-const shell=(hud,stage,left)=>h("div","app-shell",h("header","top-bar",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("div","brand-title",me.name),h("div","brand-sub","Eco-Brands Quest"))),hud),h("main","card quiz-card",...stage),h("footer","bottom-bar",h("span","muted small",left),gear()));
-function render(){
- clearInterval(tick);$.replaceChildren();const s=state;document.body.dataset.theme=s.theme||"midnight";
- if(!me.name){
-  if(s.phase!=="lobby"){$.append(h("main","center-screen",h("div","card auth-card",h("h2","","Quiz in progress"),h("p","muted","This quiz has already started. Ask your host to start a new game."))));return}
-  const i=h("input");i.placeholder="e.g. Aarav";i.maxLength=20;
-  $.append(h("main","center-screen",h("div","card auth-card",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("h1","brand-title","Eco-Brands Quest"),h("p","brand-sub","Enter a nickname to join"))),h("div","",h("label","","Your nickname"),i),h("p","error-text",msg),fbtn("Join game →",()=>{const n=i.value.trim();if(n){unlock();me={name:n,a:{}};msg="";saveMe();render()}}))));return}
- const inQ=s.phase==="question"||s.phase==="reveal",rk=ranking(ans).findIndex(x=>x.id===uid)+1,hud=h("div","hud"),pill=h("div","pill",score(me)+" pts");
- if(inQ&&!Q.length){$.append(shell(hud,[h("p","muted","Loading the quiz…")],""));return}
- const q=Q[s.q]||Q[0];let stage,left;
- if(s.phase==="lobby"){hud.append(pill);left="Lobby";stage=[h("div","ctr",h("h2","","You're in, "+me.name+"!"),h("p","muted","Waiting for the host to start. Keep this page open."),h("p","error-text",msg))]}
- else if(inQ){
-  const rev=s.phase==="reveal",v=me.a[s.q],ok=v&&v.c===q[2],tp=h("div","pill","");left="Question "+(s.q+1)+" of "+Q.length;
-  hud.append(ptsPill(q),tp,pill);
-  const wrap=h("div","qwrap"),show=rev||s.showQ!==false;
-  wrap.append(media(db,q,rev,show));
-  if(show)wrap.append(h("h2","question-text",q[0]));
-  wrap.append(tiles(q,rev?"rev":(v?"lock":"play"),null,pick,v?v.c:-1));
-  wrap.append(h("p","status",rev?(!v?"Time's up!":ok?"✅ Correct! +"+pts(v.t,q[6])*q[7]+" points":"❌ Not quite"):(v?"Answer locked! Waiting for the others…":"")));
-  if(rev&&q[3])wrap.append(noteCard(q[3]));
-  stage=[wrap];
-  if(rev){tp.textContent="Answer";if(sounded!==s.q+"r"){sounded=s.q+"r";if(ok)playCorrect();else if(v)playWrong()}}
-  else{let last=-1;const run=()=>{const r=Math.ceil(((q[6]||20)*1000-(Date.now()-seen))/1000);tp.textContent=Math.max(r,0)+"s";tp.classList.toggle("urgent",r<=5);if(r<=5&&r>0&&r!==last){last=r;playTick()}if(r<=0)clearInterval(tick)};run();tick=setInterval(run,250)}}
- else{hud.append(pill);left="Finished";stage=[h("div","ctr",h("h2","","Quiz complete!"),h("div","pin-display",score(me)+" pts"),h("p","muted","Rank "+(rk||"-")+" of "+live(ans).length),lbRows(ans,5))]}
- $.append(shell(hud,stage,left));requestAnimationFrame(fit);
-}
-(async()=>{
- const to=setTimeout(()=>{$.replaceChildren(h("p","","Can't connect. Check your internet."))},10000);
- try{({db,uid}=await connect(e=>{msg="Database error: "+e.code;render()}));clearTimeout(to)}catch(e){clearTimeout(to);$.replaceChildren(h("p","","Could not connect: "+e.message));return}
- try{const m=await db.doc("answers/"+uid).get();if(m.exists){const d=m.data();me={name:d.name,a:d.a||{}};seenDoc=true}}catch(e){}
- db.doc("game/state").onSnapshot(sn=>{const d=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};const ch=d.phase!==state.phase||d.q!==state.q;state=d;
-  if(d.quiz&&d.quiz!==loaded){loaded=d.quiz;loadQuiz(db,d.quiz).then(render).catch(e=>{msg="Could not load the quiz: "+(e.code||e.message);render()})}
-  if(ch){const el=Date.now()-d.t0;seen=(d.phase==="question"&&el>=0&&el<4000)?d.t0:Date.now()}render()});
- db.collection("answers").onSnapshot(sn=>{ans=sn.docs.map(d=>({...d.data(),id:d.id}));const my=ans.find(p=>p.id===uid);
-  if(my){seenDoc=true;if(me.name)me={name:my.name,a:my.a||{}}}else if(seenDoc&&me.name){me={name:"",a:{}};seenDoc=false;msg="You were removed from this game."}
-  if(state.phase!=="question"||!me.name)render()});
- setInterval(()=>{if(me.name&&seenDoc)db.doc("answers/"+uid).update({ts:stamp()}).catch(()=>{})},8000);
- render();
-})();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bharat IQ — Join Live Quiz</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>IQ</text></svg>" />
+</head>
+<body data-theme="midnight" class="locked-view">
+  <main id="join-view" class="center-screen">
+    <div class="card auth-card">
+      <div class="brand">
+        <span class="brand-badge">IQ</span>
+        <div>
+          <h1 class="brand-title">Bharat IQ Live</h1>
+          <p class="brand-sub">Enter the game PIN to play (no login needed)</p>
+        </div>
+      </div>
+
+      <div>
+        <label for="pin-input">Game PIN</label>
+        <input id="pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 482910" />
+      </div>
+
+      <div>
+        <label for="name-input">Your Nickname</label>
+        <input id="name-input" type="text" maxlength="20" placeholder="e.g. Aarav" />
+      </div>
+
+      <p id="join-error" class="error-text hidden"></p>
+      <button id="join-btn" class="btn btn-primary">Join Game →</button>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.4rem;">
+        <span class="muted small">Are you the quiz host?</span>
+        <a href="admin.html" class="btn btn-ghost btn-sm">Host / Admin Login</a>
+      </div>
+    </div>
+  </main>
+
+  <div id="play-view" class="app-shell hidden">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">IQ</span>
+        <div>
+          <div class="brand-title" id="player-name-label">Player</div>
+          <div class="brand-sub" id="session-pin-label">PIN: ------</div>
+        </div>
+      </div>
+      <div class="hud">
+        <div class="pill" id="p-points-pill">Speed</div>
+        <div class="pill" id="p-timer-pill">--s</div>
+        <div class="pill" id="p-score-pill">0 pts</div>
+      </div>
+    </header>
+
+    <main class="card quiz-card" id="p-stage">
+      <div class="timer-track"><div class="timer-fill" id="p-timer-fill"></div></div>
+
+      <div id="p-lobby" style="margin:auto; text-align:center; display:flex; flex-direction:column; gap:0.6rem;">
+        <h2>You're in!</h2>
+        <p class="muted">See your nickname on the host screen. Waiting for the host to start...</p>
+      </div>
+
+      <div id="p-question-wrap" class="hidden" style="display:flex; flex-direction:column; gap:0.6rem; height:100%; min-height:0;">
+        <div class="media-slot hidden" id="p-media-slot">
+          <img id="p-stage-image" alt="Quiz visual" />
+        </div>
+        <h2 class="question-text" id="p-question-text"></h2>
+        <div class="options-grid" id="p-options-grid"></div>
+        <div class="note-card hidden" id="p-note-card">
+          <div class="note-header">💡 Behind the Scenes</div>
+          <p class="note-text" id="p-note-text"></p>
+        </div>
+        <p id="p-status-msg" class="muted" style="font-weight:700; text-align:center;"></p>
+      </div>
+
+      <div id="p-finished" class="hidden" style="margin:auto; text-align:center; display:flex; flex-direction:column; gap:0.6rem;">
+        <h2>Quiz Complete!</h2>
+        <div class="pin-display" id="p-final-score">0 pts</div>
+        <p class="muted" id="p-final-rank">Thanks for playing!</p>
+      </div>
+    </main>
+
+    <footer class="bottom-bar">
+      <span class="muted small" id="p-q-counter">Lobby</span>
+      <button id="leave-btn" class="btn btn-ghost btn-sm">Leave</button>
+    </footer>
+  </div>
+
+  <script type="module" src="player.js"></script>
+</body>
+</html>

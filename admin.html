@@ -1,93 +1,258 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Quiz admin</title><link rel="stylesheet" href="style.css">
-<style>.f{width:100%;box-sizing:border-box;font:500 18px system-ui;padding:10px;border-radius:10px;border:2px solid var(--ac);background:var(--bg);color:var(--fg);margin:4px 0}.qc{background:var(--card);border-radius:16px;padding:16px;margin:14px 0}.qimg{max-width:240px;max-height:160px;margin:6px 0}.b{font-size:16px;padding:10px 16px}</style>
-</head><body><div id="app"><p>Connecting…</p></div>
-<script type="module">
-import{h,btn,connect,hostLogin}from"./common.js?v=6";
-import{SEED}from"./seed.js?v=6";
-const $=document.getElementById("app");
-let db,isHost,unlocked=false,msg="",quizzes=[],cur=null,qs=[],ask="";
-const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const sure=(key,label,fn)=>btn(ask===key?"Tap again to confirm":label,()=>{if(ask===key){ask="";fn()}else{ask=key;draw();setTimeout(()=>{if(ask===key){ask="";draw()}},4000)}});
-const refresh=async()=>{const s=await db.collection("quizzes/"+cur+"/questions").get();qs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.n-b.n)};
-const open=async id=>{cur=id;msg="";await refresh();draw()};
-async function shrink(file){const bmp=await createImageBitmap(file);let w=Math.min(800,bmp.width),q=0.8,url="";
- for(let i=0;i<10;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);url=cv.toDataURL("image/jpeg",q);if(url.length*0.75<=140000)break;if(q>0.5)q-=0.1;else w=Math.round(w*0.8)}
- return url}
-async function seed(){const id=nid();await db.doc("quizzes/"+id).set({title:"Eco-Brands Quest (starter)",created:Date.now()});let n=0;for(const[t,o,c,s]of SEED)await db.doc("quizzes/"+id+"/questions/"+nid()).set({t,o,c,s,n:n++,img:false})}
-async function delQuiz(id){cur=id;await refresh();for(const q of qs){try{await db.doc("quizImages/"+q.id).delete();await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}await db.doc("quizzes/"+id+"/questions/"+q.id).delete()}await db.doc("quizzes/"+id).delete();cur=null;draw()}
-async function addQ(){await db.doc("quizzes/"+cur+"/questions/"+nid()).set({t:"New question",o:["","","",""],c:0,s:"",n:qs.length?Math.max(...qs.map(x=>x.n))+1:0,img:false});await refresh();draw()}
-async function delQ(q){try{await db.doc("quizImages/"+q.id).delete();await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}await db.doc("quizzes/"+cur+"/questions/"+q.id).delete();await refresh();draw()}
-async function move(i,d){const a=qs[i],b=qs[i+d];if(!b)return;await db.doc("quizzes/"+cur+"/questions/"+a.id).update({n:b.n});await db.doc("quizzes/"+cur+"/questions/"+b.id).update({n:a.n});await refresh();draw()}
-const mk=(opts,val)=>{const s=h("select");s.style.cssText="font:600 16px system-ui;padding:8px;border-radius:10px;margin:4px 8px 4px 0";opts.forEach(([v,l])=>{const o=h("option","",l);o.value=v;if(String(v)===String(val))o.selected=true;s.append(o)});return s};
-const shufArr=a=>{for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a};
-function card(q,i){
- const c=h("div","qc"),t=h("textarea","f");t.rows=3;t.value=q.t||"";
- let type=q.type||"mc",cor=q.c||0,hasImg=!!q.img,hasR=!!q.rimg;
- const typeSel=mk([["mc","Multiple choice"],["tf","True or false"]],type),timeSel=mk([5,10,20,30,60,90,120].map(x=>[x,x+" seconds"]),q.time||20),ptsSel=mk([[1,"Standard points"],[2,"Double points"]],q.pts||1);
- const os=[0,1,2,3].map(k=>{const x=h("input","f");x.placeholder="Option "+(k+1);x.value=(q.type==="tf"?"":(q.o||[])[k])||"";return x});
- const st=h("span","k",""),im=h("div",""),ans=h("div","");
- const radioRow=(k,el)=>{const r=h("input");r.type="radio";r.name="c"+q.id;r.checked=k===cor;r.onchange=()=>{cor=k};const d=h("div","");d.style.cssText="display:flex;gap:10px;align-items:center";d.append(r,el);return d};
- const shuffle=()=>{const arr=shufArr(os.map((x,k)=>({v:x.value,c:k===cor})));arr.forEach((a,k)=>{os[k].value=a.v;if(a.c)cor=k});drawAns();st.textContent="Shuffled. Press Save question to keep it."};
- const drawAns=()=>{ans.replaceChildren();if(type==="tf"){["True","False"].forEach((lab,k)=>ans.append(radioRow(k,h("span","",lab))))}else{[0,1,2,3].forEach(k=>ans.append(radioRow(k,os[k])));ans.append(btn("Shuffle options",shuffle))}};
- typeSel.onchange=()=>{type=typeSel.value;if(type==="tf")cor=Math.min(cor,1);drawAns()};drawAns();
- const sc=h("textarea","f");sc.rows=2;sc.placeholder="Behind-the-scenes note (shown after the answer)";sc.value=q.s||"";
- const save=async()=>{try{await db.doc("quizzes/"+cur+"/questions/"+q.id).set({t:t.value.trim(),o:type==="tf"?["True","False"]:os.map(x=>x.value.trim()),c:cor,s:sc.value.trim(),n:q.n,img:hasImg,rimg:hasR,type,time:Number(timeSel.value),pts:Number(ptsSel.value)});st.textContent="Saved"}catch(e){st.textContent="Could not save: "+(e.code||e.message)}};
- const showImg=async()=>{im.replaceChildren();if(hasImg){try{const d=await db.doc("quizImages/"+q.id).get();if(d.exists){const e=h("img","qimg");e.src=d.data().url;im.append(e)}}catch(e){}}};showImg();
- const rim=h("div",""),showR=async()=>{rim.replaceChildren();if(hasR){try{const d=await db.doc("quizImages/"+q.id+"-r").get();if(d.exists){const e=h("img","qimg");e.src=d.data().url;rim.append(e)}}catch(e){}}};showR();
- const fr=h("input");fr.type="file";fr.accept="image/*";
- fr.onchange=async()=>{const f=fr.files[0];if(!f)return;st.textContent="Resizing…";try{const url=await shrink(f);await db.doc("quizImages/"+q.id+"-r").set({url});hasR=true;await save();await showR();st.textContent="Reveal image saved"}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}};
- const fi=h("input");fi.type="file";fi.accept="image/*";
- fi.onchange=async()=>{const f=fi.files[0];if(!f)return;st.textContent="Resizing…";try{const url=await shrink(f);await db.doc("quizImages/"+q.id).set({url});hasImg=true;await save();await showImg();st.textContent="Image saved ("+Math.round(url.length*0.75/1000)+" KB)"}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}};
- c.append(h("p","k","Question "+(i+1)),typeSel,timeSel,ptsSel,t,ans,h("p","k","Tick the circle next to the correct answer"),sc,im,fi,h("p","k","Reveal image (optional, shown with the answer)"),rim,fr,btn("Remove reveal image",async()=>{try{await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}hasR=false;await save();showR()}),h("br"),
-  btn("Save question",save),btn("Up",()=>move(i,-1)),btn("Down",()=>move(i,1)),btn("Remove image",async()=>{try{await db.doc("quizImages/"+q.id).delete()}catch(e){}hasImg=false;await save();showImg()}),sure("dq"+q.id,"Delete question",()=>delQ(q)),st);
- return c}
-async function shuffleAll(){for(const q of qs){if((q.type||"mc")!=="mc"||!q.o)continue;const arr=shufArr(q.o.map((v,k)=>({v,c:k===q.c})));await db.doc("quizzes/"+cur+"/questions/"+q.id).update({o:arr.map(a=>a.v),c:arr.findIndex(a=>a.c)})}await refresh();draw()}
-const TEMPLATE='type,question,option1,option2,option3,option4,correct,time,points,note\nmultiple,"Which seal uses a red-eyed tree frog?",Fairtrade,Rainforest Alliance,FSC,USDA Organic,2,20,standard,"Tree frogs signal healthy forests."\ntruefalse,"Cotton is a natural fibre.",,,,,true,10,double,\n';
-const csvParse=t=>{t=t.replace(/^\uFEFF/,"");const rows=[];let row=[],f="",q=false;
- for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===","){row.push(f);f=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&t[i+1]==="\n")i++;row.push(f);f="";rows.push(row);row=[]}else f+=ch}
- if(f!==""||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()!==""))};
-function validate(rows){const hd=rows[0].map(x=>x.trim().toLowerCase());const col=n=>hd.indexOf(n);
- return rows.slice(1).map((r,i)=>{const g=n=>(r[col(n)]||"").trim(),e=[];
-  const ty=g("type").toLowerCase().replace(/[^a-z]/g,""),type=["truefalse","tf","trueorfalse"].includes(ty)?"tf":["multiple","mc","multiplechoice",""].includes(ty)?"mc":null;
-  if(!type)e.push("type must be multiple or truefalse");
-  const t=g("question");if(!t)e.push("question is empty");
-  let o=[],c=0;
-  if(type==="tf"){o=["True","False"];const v=g("correct").toLowerCase();if(["true","t","yes","1"].includes(v))c=0;else if(["false","f","no","2"].includes(v))c=1;else e.push("correct must be true or false")}
-  else if(type==="mc"){o=[1,2,3,4].map(k=>g("option"+k));while(o.length&&!o[o.length-1])o.pop();if(o.length<2||o.some(x=>!x))e.push("need 2 to 4 options with no gaps");const v=parseInt(g("correct"),10);if(!(v>=1&&v<=o.length))e.push("correct must be a number from 1 to "+o.length);else c=v-1}
-  const tm=g("time")===""?20:parseInt(g("time"),10);if(!(tm>=5&&tm<=240))e.push("time must be 5 to 240 seconds");
-  const pr=g("points").toLowerCase().replace(/\s/g,""),pts=["","standard","1","normal"].includes(pr)?1:["double","2","x2","2x","doublepoints"].includes(pr)?2:null;if(pts===null)e.push("points must be standard or double");
-  return{line:i+2,e,q:{t,o,c,s:g("note"),img:false,type:type||"mc",time:tm,pts:pts||1}}})}
-function importCard(){
- const box=h("div","card"),out=h("div","");
- const dl=btn("Download template",()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([TEMPLATE],{type:"text/csv"}));a.download="quiz-template.csv";a.click()});
- const fi=h("input");fi.type="file";fi.accept=".csv,text/csv";
- fi.onchange=async()=>{const f=fi.files[0];if(!f)return;out.replaceChildren();const rows=csvParse(await f.text());
-  if(rows.length<2||!rows[0].map(x=>x.trim().toLowerCase()).includes("question")){out.append(h("p","k","This does not look like the template: it needs a header row with a question column."));return}
-  const res=validate(rows),good=res.filter(r=>!r.e.length),tbl=h("table","");
-  res.forEach(r=>tbl.append(h("tr","",h("td","","Row "+r.line),h("td","",r.q.t.slice(0,60)),h("td","",r.e.length?"Fix: "+r.e.join("; "):"OK"))));
-  const sel=h("select");sel.style.cssText="font:600 18px system-ui;padding:8px;border-radius:10px";const nw=h("option","","New quiz");nw.value="";sel.append(nw);quizzes.forEach(z=>{const o=h("option","","Add to: "+(z.title||"Untitled"));o.value=z.id;sel.append(o)});
-  const tt=h("input","f");tt.placeholder="Title for the new quiz";tt.value=f.name.replace(/\.csv$/i,"");
-  out.append(tbl,h("p","",good.length+" of "+res.length+" rows are ready. Rows with problems are skipped."),sel,tt,btn("Import "+good.length+" rows",async()=>{if(!good.length)return;let id=sel.value,n=0;
-   if(id){cur=id;await refresh();n=qs.length?Math.max(...qs.map(x=>x.n))+1:0}else{id=nid();await db.doc("quizzes/"+id).set({title:tt.value.trim()||"Imported quiz",created:Date.now()})}
-   for(const r of good)await db.doc("quizzes/"+id+"/questions/"+nid()).set({...r.q,n:n++});await open(id)}))};
- box.append(h("p","k","Import from CSV"),dl,fi,out);return box}
-function listView(){
- const t=h("input","f");t.placeholder="New quiz title";
- $.append(h("h1","","Quiz admin"),h("div","card",h("p","k","Create a quiz"),t,btn("Create",async()=>{const n=t.value.trim();if(!n)return;const id=nid();await db.doc("quizzes/"+id).set({title:n,created:Date.now()});open(id)})));
- quizzes.forEach(z=>$.append(h("div","card",h("h3","",z.title||"Untitled"),btn("Edit",()=>open(z.id)),sure("dz"+z.id,"Delete quiz",()=>delQuiz(z.id)))));
- $.append(importCard());
- if(!quizzes.length)$.append(h("div","card",h("p","","No quizzes yet."),btn("Add the Eco-Brands starter quiz",seed)));
- const a=h("a","k","Back to host screen");a.href="host.html";$.append(a)}
-function editor(){
- const z=quizzes.find(x=>x.id===cur)||{},tt=h("input","f");tt.value=z.title||"";
- $.append(btn("All quizzes",()=>{cur=null;draw()}),h("p","k","Quiz title"),tt,btn("Save title",()=>db.doc("quizzes/"+cur).set({title:tt.value.trim()||"Untitled",created:z.created||Date.now()})),h("p","","Save each question after editing it. Images are shrunk to about 140 KB automatically."));
- qs.forEach((q,i)=>$.append(card(q,i)));$.append(btn("Add question",addQ),sure("shuf","Shuffle all answer positions",shuffleAll))}
-function draw(){try{$.replaceChildren();if(msg)$.append(h("p","k",msg));
- if(!unlocked){const i=h("input","f");i.type="password";i.placeholder="Host password";const go=async()=>{try{await hostLogin(i.value);unlocked=true;msg=""}catch(e){msg="Wrong password."}draw()};i.onkeydown=e=>{if(e.key==="Enter")go()};$.append(h("h1","","Admin login"),i,btn("Unlock",go));return}
- if(cur)editor();else listView()}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
-(async()=>{try{({db,isHost}=await connect(e=>{msg="Database error: "+e.code;draw()}));unlocked=isHost}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
- db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(unlocked&&!cur)draw()});
- draw()})();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bharat IQ — Host & Admin Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>IQ</text></svg>" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body data-theme="midnight">
+  <!-- AUTH VIEW -->
+  <main id="auth-view" class="center-screen">
+    <div class="card auth-card">
+      <div class="brand">
+        <span class="brand-badge">IQ</span>
+        <div>
+          <h1 class="brand-title">Host / Admin Login</h1>
+          <p class="brand-sub">Sign in with Firebase Auth to host quizzes</p>
+        </div>
+      </div>
+
+      <div>
+        <label for="admin-email">Email</label>
+        <input id="admin-email" type="email" placeholder="host@example.com" />
+      </div>
+      <div>
+        <label for="admin-password">Password</label>
+        <input id="admin-password" type="password" placeholder="••••••••" />
+      </div>
+
+      <p id="auth-error" class="error-text hidden"></p>
+      <button id="login-btn" class="btn btn-primary">Sign In</button>
+      <a href="index.html" class="btn btn-ghost">← Back to Player Join</a>
+    </div>
+  </main>
+
+  <!-- DASHBOARD VIEW -->
+  <div id="dashboard-view" class="page-wrap hidden">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">IQ</span>
+        <div>
+          <h1 class="brand-title">Host Studio</h1>
+          <p class="brand-sub" id="admin-user-label">Signed in</p>
+        </div>
+      </div>
+      <div class="hud">
+        <button id="open-settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
+        <button id="logout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+      </div>
+    </header>
+
+    <!-- Active / Resumable Live Session Banner -->
+    <div id="active-session-banner" class="active-banner hidden">
+      <div>
+        <strong id="banner-session-title">Live Session Active</strong>
+        <p class="muted small" id="banner-session-meta">PIN: ------ · Status: LOBBY</p>
+      </div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button id="resume-session-btn" class="btn btn-secondary btn-sm">Return to Live Session →</button>
+        <button id="discard-session-btn" class="btn btn-danger btn-sm">End Session</button>
+      </div>
+    </div>
+
+    <!-- Create / Upload New Quiz via CSV -->
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+        <h2>Import Quiz Pack (CSV)</h2>
+        <button id="new-blank-quiz-btn" class="btn btn-ghost btn-sm">+ New Quiz in Console</button>
+      </div>
+      <div class="grid-3">
+        <div>
+          <label for="new-quiz-title">Quiz Title</label>
+          <input id="new-quiz-title" placeholder="e.g. World History Quiz" />
+        </div>
+        <div>
+          <label for="new-quiz-theme">Visual Theme</label>
+          <select id="new-quiz-theme">
+            <option value="midnight">Midnight</option>
+            <option value="saffron">Saffron</option>
+            <option value="emerald">Emerald</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+        <div>
+          <label for="new-quiz-csv">Upload CSV</label>
+          <input id="new-quiz-csv" type="file" accept=".csv" />
+        </div>
+      </div>
+      <div style="margin-top:0.8rem; display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
+        <button id="save-quiz-btn" class="btn btn-primary">Save CSV Quiz to Library</button>
+        <span id="upload-status" class="muted small"></span>
+      </div>
+    </section>
+
+    <!-- Quiz Library -->
+    <section>
+      <h2 style="margin-bottom:0.75rem;">Your Quiz Library</h2>
+      <div id="quiz-library-grid" class="grid-3"></div>
+    </section>
+
+    <!-- Interactive Question & Image Editor Console -->
+    <section id="editor-console" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <div>
+          <h2 id="editor-heading">Question &amp; Image Console</h2>
+          <p class="muted small">Edit questions, options, timers, points, and question/reveal images directly.</p>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button id="editor-add-q-btn" class="btn btn-ghost btn-sm">+ Add Question</button>
+          <button id="editor-save-btn" class="btn btn-primary btn-sm">Save Quiz Changes</button>
+          <button id="editor-close-btn" class="btn btn-ghost btn-sm">Close</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:0.85rem;">
+        <div>
+          <label for="editor-title">Quiz Title</label>
+          <input id="editor-title" />
+        </div>
+        <div>
+          <label for="editor-theme">Theme</label>
+          <select id="editor-theme">
+            <option value="midnight">Midnight</option>
+            <option value="saffron">Saffron</option>
+            <option value="emerald">Emerald</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="editor-questions-list" class="editor-q-list"></div>
+      <p id="editor-status" class="muted small" style="margin-top:0.65rem;"></p>
+    </section>
+  </div>
+
+  <!-- LIVE HOST VIEW -->
+  <div id="host-view" class="app-shell hidden">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">LIVE</span>
+        <div>
+          <div class="brand-title" id="host-quiz-title">Quiz Title</div>
+          <div class="brand-sub" id="host-status-label">LOBBY</div>
+        </div>
+      </div>
+      <div class="hud">
+        <div class="pill" id="host-pin-pill">PIN: ------</div>
+        <div class="pill" id="host-player-count">0/0 answered</div>
+        <button id="host-settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
+        <button id="host-back-studio-btn" class="btn btn-ghost btn-sm">← Studio (Keep Live)</button>
+      </div>
+    </header>
+
+    <main class="card quiz-card">
+      <div class="timer-track"><div class="timer-fill" id="host-timer-fill"></div></div>
+
+      <!-- Lobby with QR Code -->
+      <div id="host-lobby" class="grid-2" style="margin:auto; width:100%; align-items:center;">
+        <div style="text-align:center; display:flex; flex-direction:column; gap:0.6rem; align-items:center;">
+          <span class="muted small">Scan QR Code or open URL with PIN</span>
+          <div class="qr-box" id="qr-container"></div>
+          <div class="pin-display" id="host-pin-big">000000</div>
+          <p class="muted small" id="join-url-label" style="word-break:break-all;"></p>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:0.75rem;">
+          <h3>Players Joined</h3>
+          <div id="host-player-list" class="player-chip-list"></div>
+          <button id="start-game-btn" class="btn btn-primary" style="margin-top:0.5rem;">Start Quiz →</button>
+        </div>
+      </div>
+
+      <!-- Active Question / Reveal -->
+      <div id="host-question-area" class="hidden" style="display:flex; flex-direction:column; gap:0.6rem; height:100%; min-height:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="pill" id="host-q-counter">Q1</span>
+          <span class="pill" id="host-timer-pill">--s</span>
+        </div>
+        <div class="media-slot hidden" id="host-media-slot">
+          <img id="host-stage-image" alt="Question visual" />
+        </div>
+        <h2 class="question-text" id="host-question-text"></h2>
+        <div class="options-grid" id="host-options-grid"></div>
+        <div class="note-card hidden" id="host-note-card">
+          <div class="note-header">💡 Behind the Scenes</div>
+          <p class="note-text" id="host-note-text"></p>
+        </div>
+      </div>
+
+      <!-- Final Leaderboard -->
+      <div id="host-leaderboard-area" class="hidden" style="display:flex; flex-direction:column; gap:0.75rem; height:100%; min-height:0;">
+        <h2>🏆 Final Leaderboard</h2>
+        <div id="host-leaderboard" class="leaderboard"></div>
+      </div>
+    </main>
+
+    <footer class="bottom-bar">
+      <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <button id="host-prev-btn" class="btn btn-ghost btn-sm hidden">← Prev Q</button>
+        <button id="host-reveal-btn" class="btn btn-secondary btn-sm hidden">Reveal Answer</button>
+      </div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button id="host-next-btn" class="btn btn-primary btn-sm hidden">Next Question →</button>
+        <button id="host-end-btn" class="btn btn-danger btn-sm hidden">End Session</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>⚙️ Studio Settings</h3>
+        <button id="close-settings-btn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div>
+        <label for="admin-theme-select">Theme</label>
+        <select id="admin-theme-select">
+          <option value="midnight">Midnight</option>
+          <option value="light">Light</option>
+          <option value="saffron">Saffron</option>
+          <option value="emerald">Emerald</option>
+        </select>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>Auto-Reveal When All Answered</strong>
+          <p class="muted small">Automatically reveal answer &amp; scores like Kahoot once every player submits.</p>
+        </div>
+        <input id="setting-auto-reveal" type="checkbox" checked />
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>Speed-Based Kahoot Scoring</strong>
+          <p class="muted small">Up to 1,000 pts (2,000 on Double) based on response speed.</p>
+        </div>
+        <input id="setting-speed-scoring" type="checkbox" checked />
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>Show Question &amp; Reveal Images</strong>
+          <p class="muted small">Display media slots on host and player stages when URLs are set.</p>
+        </div>
+        <input id="setting-show-images" type="checkbox" checked />
+      </div>
+
+      <button id="save-settings-btn" class="btn btn-primary">Save Settings</button>
+    </div>
+  </div>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

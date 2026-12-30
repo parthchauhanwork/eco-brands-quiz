@@ -1,0 +1,783 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+import {
+  getDatabase,
+  ref,
+  set,
+  get,
+  push,
+  remove,
+  onValue,
+  update
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js";
+import { firebaseConfig, ALLOWED_ADMIN_EMAILS } from "./firebase-config.js";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+const STORAGE_SESSION_KEY = "bharat_iq_active_session_pin";
+const STORAGE_SETTINGS_KEY = "bharat_iq_host_settings";
+
+const DEFAULT_SETTINGS = {
+  theme: "midnight",
+  autoReveal: true,
+  speedScoring: true,
+  showImages: true
+};
+
+let settings = { ...DEFAULT_SETTINGS };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || "{}");
+  settings = { ...DEFAULT_SETTINGS, ...saved };
+} catch (_) {}
+
+const BUILTIN_QUIZ = {
+  id: "builtin-indian-gk",
+  title: "Indian General Knowledge",
+  theme: "saffron",
+  questions: [
+    {
+      type: "multiple",
+      question: 'Which Indian state is known as the "Land of Five Rivers"?',
+      options: ["Haryana", "Punjab", "Uttar Pradesh", "Bihar"],
+      correct: "2",
+      time: 20,
+      points: "standard",
+      note: 'Punjab means "five waters" in Persian, referring to the Jhelum, Chenab, Ravi, Beas, and Sutlej rivers.',
+      questionImage: "",
+      revealImage: ""
+    },
+    {
+      type: "truefalse",
+      question: "India is the only country in the world that has a living root bridge heritage.",
+      options: ["True", "False"],
+      correct: "true",
+      time: 10,
+      points: "standard",
+      note: "Meghalaya's Khasi and Jaintia tribes weave rubber tree roots over decades.",
+      questionImage: "",
+      revealImage: ""
+    }
+  ]
+};
+
+const authView = document.getElementById("auth-view");
+const dashboardView = document.getElementById("dashboard-view");
+const hostView = document.getElementById("host-view");
+const authError = document.getElementById("auth-error");
+
+let activeSessionPin = localStorage.getItem(STORAGE_SESSION_KEY) || null;
+let activeQuiz = null;
+let activeQIndex = 0;
+let hostUnsub = null;
+let hostTimerInterval = null;
+let autoRevealTriggeredForKey = null;
+
+let editingQuizId = null;
+let editingQuestions = [];
+
+function applySettingsToUI() {
+  document.body.dataset.theme = settings.theme || "midnight";
+  document.getElementById("admin-theme-select").value = settings.theme || "midnight";
+  document.getElementById("setting-auto-reveal").checked = !!settings.autoReveal;
+  document.getElementById("setting-speed-scoring").checked = !!settings.speedScoring;
+  document.getElementById("setting-show-images").checked = !!settings.showImages;
+}
+applySettingsToUI();
+
+// Settings modal controls
+const settingsModal = document.getElementById("settings-modal");
+const openSettings = () => settingsModal.classList.remove("hidden");
+const closeSettings = () => settingsModal.classList.add("hidden");
+
+document.getElementById("open-settings-btn").addEventListener("click", openSettings);
+document.getElementById("host-settings-btn").addEventListener("click", openSettings);
+document.getElementById("close-settings-btn").addEventListener("click", closeSettings);
+settingsModal.addEventListener("click", (e) => {
+  if (e.target === settingsModal) closeSettings();
+});
+
+document.getElementById("save-settings-btn").addEventListener("click", async () => {
+  settings = {
+    theme: document.getElementById("admin-theme-select").value,
+    autoReveal: document.getElementById("setting-auto-reveal").checked,
+    speedScoring: document.getElementById("setting-speed-scoring").checked,
+    showImages: document.getElementById("setting-show-images").checked
+  };
+  localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+  applySettingsToUI();
+
+  if (activeSessionPin) {
+    await update(ref(db, `sessions/${activeSessionPin}`), {
+      theme: settings.theme,
+      speedScoring: settings.speedScoring,
+      autoReveal: settings.autoReveal
+    });
+  }
+  closeSettings();
+});
+
+// Auth state
+onAuthStateChanged(auth, (user) => {
+  if (!user) {
+    authView.classList.remove("hidden");
+    dashboardView.classList.add("hidden");
+    hostView.classList.add("hidden");
+    return;
+  }
+  if (ALLOWED_ADMIN_EMAILS.length > 0 && !ALLOWED_ADMIN_EMAILS.includes(user.email)) {
+    signOut(auth);
+    authError.textContent = "This account is not authorized as a host/admin.";
+    authError.classList.remove("hidden");
+    return;
+  }
+  document.getElementById("admin-user-label").textContent = user.email;
+  authView.classList.add("hidden");
+  dashboardView.classList.remove("hidden");
+  loadQuizLibrary();
+  checkResumableSession();
+});
+
+document.getElementById("login-btn").addEventListener("click", async () => {
+  authError.classList.add("hidden");
+  const email = document.getElementById("admin-email").value.trim();
+  const pw = document.getElementById("admin-password").value;
+  try {
+    await signInWithEmailAndPassword(auth, email, pw);
+  } catch (err) {
+    authError.textContent = err.message;
+    authError.classList.remove("hidden");
+  }
+});
+
+document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
+
+// Resumable active session banner
+async function checkResumableSession() {
+  const banner = document.getElementById("active-session-banner");
+  if (!activeSessionPin) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const snap = await get(ref(db, `sessions/${activeSessionPin}`));
+  if (!snap.exists()) {
+    localStorage.removeItem(STORAGE_SESSION_KEY);
+    activeSessionPin = null;
+    banner.classList.add("hidden");
+    return;
+  }
+  const s = snap.val();
+  if (s.status === "ended") {
+    banner.classList.add("hidden");
+    return;
+  }
+  document.getElementById("banner-session-title").textContent = `Live Session: ${s.quizTitle || "Quiz"}`;
+  document.getElementById("banner-session-meta").textContent = `PIN: ${activeSessionPin} · Status: ${(s.status || "lobby").toUpperCase()} · Q${(s.currentIndex || 0) + 1}`;
+  banner.classList.remove("hidden");
+}
+
+document.getElementById("resume-session-btn").addEventListener("click", async () => {
+  if (!activeSessionPin) return;
+  const snap = await get(ref(db, `sessions/${activeSessionPin}`));
+  if (!snap.exists()) return;
+  const s = snap.val();
+  activeQuiz = { title: s.quizTitle, theme: s.theme, questions: s.questions || [] };
+  activeQIndex = s.currentIndex || 0;
+  enterHostView(activeSessionPin, s);
+});
+
+document.getElementById("discard-session-btn").addEventListener("click", async () => {
+  if (!activeSessionPin) return;
+  await update(ref(db, `sessions/${activeSessionPin}`), { status: "finished" });
+  localStorage.removeItem(STORAGE_SESSION_KEY);
+  activeSessionPin = null;
+  document.getElementById("active-session-banner").classList.add("hidden");
+});
+
+// CSV Parser
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let cur = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') { cur += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else cur += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ",") { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && next === "\n") i++;
+        row.push(cur);
+        if (row.some(c => c.trim() !== "")) rows.push(row);
+        row = []; cur = "";
+      } else cur += ch;
+    }
+  }
+  if (cur.length || row.length) {
+    row.push(cur);
+    if (row.some(c => c.trim() !== "")) rows.push(row);
+  }
+  if (!rows.length) return [];
+  const [header, ...data] = rows;
+  const idx = (name) => header.indexOf(name);
+  return data.map(r => {
+    const type = (r[idx("type")] || "multiple").trim().toLowerCase();
+    const qi = idx("questionImage");
+    const ri = idx("revealImage");
+    return {
+      type,
+      question: (r[idx("question")] || "").trim(),
+      options: type === "truefalse"
+        ? ["True", "False"]
+        : [r[idx("option1")], r[idx("option2")], r[idx("option3")], r[idx("option4")]].map(v => (v || "").trim()),
+      correct: (r[idx("correct")] || "").trim().toLowerCase(),
+      time: Number(r[idx("time")] || (type === "truefalse" ? 10 : 20)),
+      points: (r[idx("points")] || "standard").trim().toLowerCase(),
+      note: (r[idx("note")] || "").trim(),
+      questionImage: qi >= 0 ? (r[qi] || "").trim() : "",
+      revealImage: ri >= 0 ? (r[ri] || "").trim() : ""
+    };
+  });
+}
+
+// Save CSV quiz
+document.getElementById("save-quiz-btn").addEventListener("click", async () => {
+  const title = document.getElementById("new-quiz-title").value.trim();
+  const theme = document.getElementById("new-quiz-theme").value;
+  const file = document.getElementById("new-quiz-csv").files[0];
+  const status = document.getElementById("upload-status");
+
+  if (!title) return (status.textContent = "Enter a quiz title first.");
+  if (!file) return (status.textContent = "Select a CSV file.");
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const questions = parseCSV(reader.result);
+    if (!questions.length) return (status.textContent = "No valid rows in CSV.");
+    const newRef = push(ref(db, "quizzes"));
+    await set(newRef, { title, theme, questions, createdAt: Date.now() });
+    status.textContent = `Saved "${title}" (${questions.length} Qs).`;
+    document.getElementById("new-quiz-title").value = "";
+    document.getElementById("new-quiz-csv").value = "";
+    loadQuizLibrary();
+  };
+  reader.readAsText(file);
+});
+
+// Load Quiz Library with Edit button
+let cachedQuizzes = [];
+async function loadQuizLibrary() {
+  const grid = document.getElementById("quiz-library-grid");
+  grid.innerHTML = "";
+
+  const snap = await get(ref(db, "quizzes"));
+  const list = [BUILTIN_QUIZ];
+  if (snap.exists()) {
+    const val = snap.val();
+    Object.keys(val).forEach(id => list.push({ id, ...val[id] }));
+  }
+  cachedQuizzes = list;
+
+  list.forEach(quiz => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.style.display = "flex";
+    card.style.flexDirection = "column";
+    card.style.gap = "0.55rem";
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="pill">${quiz.theme || "midnight"}</span>
+        <span class="muted small">${(quiz.questions || []).length} Qs</span>
+      </div>
+      <h3>${quiz.title}</h3>
+    `;
+    const btnRow = document.createElement("div");
+    btnRow.style.display = "flex";
+    btnRow.style.gap = "0.4rem";
+    btnRow.style.flexWrap = "wrap";
+    btnRow.style.marginTop = "auto";
+
+    const hostBtn = document.createElement("button");
+    hostBtn.className = "btn btn-primary btn-sm";
+    hostBtn.textContent = "Host Live";
+    hostBtn.onclick = () => startHostSession(quiz);
+    btnRow.appendChild(hostBtn);
+
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn btn-ghost btn-sm";
+    editBtn.textContent = "Edit Console";
+    editBtn.onclick = () => openEditor(quiz);
+    btnRow.appendChild(editBtn);
+
+    if (quiz.id !== BUILTIN_QUIZ.id) {
+      const delBtn = document.createElement("button");
+      delBtn.className = "btn btn-ghost btn-sm";
+      delBtn.textContent = "Delete";
+      delBtn.onclick = async () => {
+        await remove(ref(db, `quizzes/${quiz.id}`));
+        loadQuizLibrary();
+      };
+      btnRow.appendChild(delBtn);
+    }
+
+    card.appendChild(btnRow);
+    grid.appendChild(card);
+  });
+}
+
+// Question & Image Editor Console
+const editorConsole = document.getElementById("editor-console");
+const editorList = document.getElementById("editor-questions-list");
+
+function openEditor(quiz) {
+  editingQuizId = quiz.id === BUILTIN_QUIZ.id ? null : quiz.id;
+  editingQuestions = JSON.parse(JSON.stringify(quiz.questions || []));
+  document.getElementById("editor-heading").textContent = editingQuizId ? `Editing: ${quiz.title}` : `Clone & Edit: ${quiz.title}`;
+  document.getElementById("editor-title").value = quiz.title || "";
+  document.getElementById("editor-theme").value = quiz.theme || "midnight";
+  document.getElementById("editor-status").textContent = "";
+  editorConsole.classList.remove("hidden");
+  renderEditorQuestions();
+  editorConsole.scrollIntoView({ behavior: "smooth" });
+}
+
+document.getElementById("new-blank-quiz-btn").addEventListener("click", () => {
+  openEditor({
+    id: null,
+    title: "New Custom Quiz",
+    theme: settings.theme || "midnight",
+    questions: [{
+      type: "multiple",
+      question: "",
+      options: ["", "", "", ""],
+      correct: "1",
+      time: 20,
+      points: "standard",
+      note: "",
+      questionImage: "",
+      revealImage: ""
+    }]
+  });
+});
+
+document.getElementById("editor-close-btn").addEventListener("click", () => editorConsole.classList.add("hidden"));
+
+document.getElementById("editor-add-q-btn").addEventListener("click", () => {
+  editingQuestions.push({
+    type: "multiple",
+    question: "",
+    options: ["", "", "", ""],
+    correct: "1",
+    time: 20,
+    points: "standard",
+    note: "",
+    questionImage: "",
+    revealImage: ""
+  });
+  renderEditorQuestions();
+});
+
+function renderEditorQuestions() {
+  editorList.innerHTML = "";
+  editingQuestions.forEach((q, idx) => {
+    const card = document.createElement("div");
+    card.className = "editor-q-card";
+    const opts = q.options || ["", "", "", ""];
+
+    card.innerHTML = `
+      <div class="editor-q-head">
+        <strong>Question ${idx + 1}</strong>
+        <button class="btn btn-danger btn-sm" data-del="${idx}">Remove</button>
+      </div>
+      <div class="grid-3">
+        <div>
+          <label>Type</label>
+          <select data-field="type" data-idx="${idx}">
+            <option value="multiple" ${q.type === "multiple" ? "selected" : ""}>Multiple Choice</option>
+            <option value="truefalse" ${q.type === "truefalse" ? "selected" : ""}>True / False</option>
+          </select>
+        </div>
+        <div>
+          <label>Time (sec)</label>
+          <input type="number" min="5" max="120" value="${q.time || 20}" data-field="time" data-idx="${idx}" />
+        </div>
+        <div>
+          <label>Points</label>
+          <select data-field="points" data-idx="${idx}">
+            <option value="standard" ${q.points !== "double" ? "selected" : ""}>Standard (up to 1000)</option>
+            <option value="double" ${q.points === "double" ? "selected" : ""}>Double (up to 2000)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label>Question Text</label>
+        <input value="${escapeAttr(q.question || "")}" data-field="question" data-idx="${idx}" placeholder="Enter question..." />
+      </div>
+      ${q.type === "truefalse" ? "" : `
+        <div class="grid-2">
+          ${[0,1,2,3].map(oi => `
+            <div>
+              <label>Option ${oi + 1}</label>
+              <input value="${escapeAttr(opts[oi] || "")}" data-opt="${oi}" data-idx="${idx}" />
+            </div>
+          `).join("")}
+        </div>
+      `}
+      <div class="grid-3">
+        <div>
+          <label>Correct Answer (${q.type === "truefalse" ? "true / false" : "1 - 4"})</label>
+          <input value="${escapeAttr(q.correct || "1")}" data-field="correct" data-idx="${idx}" />
+        </div>
+        <div>
+          <label>Question Image URL</label>
+          <input value="${escapeAttr(q.questionImage || "")}" data-field="questionImage" data-idx="${idx}" placeholder="https://..." />
+        </div>
+        <div>
+          <label>Reveal Image URL</label>
+          <input value="${escapeAttr(q.revealImage || "")}" data-field="revealImage" data-idx="${idx}" placeholder="https://..." />
+        </div>
+      </div>
+      <div style="display:flex; gap:0.65rem; align-items:center;">
+        ${q.questionImage ? `<img class="editor-thumb" src="${escapeAttr(q.questionImage)}" alt="Q preview" />` : ""}
+        ${q.revealImage ? `<img class="editor-thumb" src="${escapeAttr(q.revealImage)}" alt="R preview" />` : ""}
+        <div style="flex:1;">
+          <label>Behind the Scenes Note (shown on reveal)</label>
+          <input value="${escapeAttr(q.note || "")}" data-field="note" data-idx="${idx}" />
+        </div>
+      </div>
+    `;
+    editorList.appendChild(card);
+  });
+
+  editorList.querySelectorAll("[data-del]").forEach(btn => {
+    btn.onclick = () => {
+      editingQuestions.splice(Number(btn.dataset.del), 1);
+      renderEditorQuestions();
+    };
+  });
+
+  editorList.querySelectorAll("[data-field]").forEach(el => {
+    const handler = () => {
+      const i = Number(el.dataset.idx);
+      const f = el.dataset.field;
+      editingQuestions[i][f] = f === "time" ? Number(el.value || 20) : el.value;
+      if (f === "type") renderEditorQuestions();
+    };
+    el.addEventListener("change", handler);
+  });
+
+  editorList.querySelectorAll("[data-opt]").forEach(el => {
+    el.addEventListener("change", () => {
+      const i = Number(el.dataset.idx);
+      const oi = Number(el.dataset.opt);
+      editingQuestions[i].options = editingQuestions[i].options || ["", "", "", ""];
+      editingQuestions[i].options[oi] = el.value;
+    });
+  });
+}
+
+function escapeAttr(str) {
+  return String(str).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+document.getElementById("editor-save-btn").addEventListener("click", async () => {
+  const title = document.getElementById("editor-title").value.trim() || "Untitled Quiz";
+  const theme = document.getElementById("editor-theme").value;
+  const payload = { title, theme, questions: editingQuestions, updatedAt: Date.now() };
+  if (editingQuizId) {
+    await update(ref(db, `quizzes/${editingQuizId}`), payload);
+  } else {
+    const newRef = push(ref(db, "quizzes"));
+    payload.createdAt = Date.now();
+    await set(newRef, payload);
+    editingQuizId = newRef.key;
+  }
+  document.getElementById("editor-status").textContent = "Saved to Firebase library!";
+  loadQuizLibrary();
+});
+
+// Start session
+async function startHostSession(quiz) {
+  const pin = String(Math.floor(100000 + Math.random() * 900000));
+  activeSessionPin = pin;
+  activeQuiz = quiz;
+  activeQIndex = 0;
+  autoRevealTriggeredForKey = null;
+  localStorage.setItem(STORAGE_SESSION_KEY, pin);
+
+  const sessionObj = {
+    quizTitle: quiz.title,
+    theme: quiz.theme || settings.theme || "midnight",
+    status: "lobby",
+    currentIndex: 0,
+    questionStartedAt: null,
+    speedScoring: settings.speedScoring,
+    autoReveal: settings.autoReveal,
+    questions: quiz.questions,
+    createdAt: Date.now()
+  };
+
+  await set(ref(db, `sessions/${pin}`), sessionObj);
+  enterHostView(pin, sessionObj);
+}
+
+function enterHostView(pin, sessionObj) {
+  activeSessionPin = pin;
+  document.body.dataset.theme = sessionObj.theme || settings.theme || "midnight";
+  document.body.classList.add("locked-view");
+  dashboardView.classList.add("hidden");
+  hostView.classList.remove("hidden");
+
+  document.getElementById("host-quiz-title").textContent = sessionObj.quizTitle || "Live Quiz";
+  document.getElementById("host-pin-pill").textContent = `PIN: ${pin}`;
+  document.getElementById("host-pin-big").textContent = pin;
+
+  const joinUrl = new URL("index.html", window.location.href);
+  joinUrl.searchParams.set("pin", pin);
+  document.getElementById("join-url-label").textContent = joinUrl.href;
+
+  const qrContainer = document.getElementById("qr-container");
+  qrContainer.innerHTML = "";
+  new QRCode(qrContainer, { text: joinUrl.href, width: 170, height: 170 });
+
+  listenAsHost(pin);
+}
+
+function listenAsHost(pin) {
+  if (hostUnsub) hostUnsub();
+  const sRef = ref(db, `sessions/${pin}`);
+  hostUnsub = onValue(sRef, async (snap) => {
+    const s = snap.val();
+    if (!s) return;
+
+    activeQuiz = { title: s.quizTitle, theme: s.theme, questions: s.questions || [] };
+    activeQIndex = s.currentIndex || 0;
+
+    const playersObj = s.players || {};
+    const players = Object.entries(playersObj).map(([id, p]) => ({ id, ...p }));
+    const idx = s.currentIndex || 0;
+    const answersForQ = (s.answers && s.answers[idx]) ? s.answers[idx] : {};
+    const answeredCount = Object.keys(answersForQ).length;
+
+    document.getElementById("host-player-count").textContent =
+      s.status === "question" ? `${answeredCount}/${players.length} answered` : `${players.length} players`;
+
+    const pList = document.getElementById("host-player-list");
+    pList.innerHTML = "";
+    players.forEach(p => {
+      const chip = document.createElement("span");
+      chip.className = "player-chip";
+      chip.textContent = p.name;
+      pList.appendChild(chip);
+    });
+
+    // Auto-reveal when everyone has answered (Kahoot-style)
+    const autoRevealEnabled = s.autoReveal !== false && settings.autoReveal;
+    const revealKey = `${pin}_${idx}`;
+    if (
+      s.status === "question" &&
+      autoRevealEnabled &&
+      players.length > 0 &&
+      answeredCount >= players.length &&
+      autoRevealTriggeredForKey !== revealKey
+    ) {
+      autoRevealTriggeredForKey = revealKey;
+      await update(sRef, { status: "reveal" });
+      return;
+    }
+
+    const lobby = document.getElementById("host-lobby");
+    const qArea = document.getElementById("host-question-area");
+    const lbArea = document.getElementById("host-leaderboard-area");
+    const prevBtn = document.getElementById("host-prev-btn");
+    const revealBtn = document.getElementById("host-reveal-btn");
+    const nextBtn = document.getElementById("host-next-btn");
+    const endBtn = document.getElementById("host-end-btn");
+
+    document.getElementById("host-status-label").textContent = (s.status || "lobby").toUpperCase();
+
+    if (s.status === "lobby") {
+      clearHostTimer();
+      lobby.classList.remove("hidden");
+      qArea.classList.add("hidden");
+      lbArea.classList.add("hidden");
+      prevBtn.classList.add("hidden");
+      revealBtn.classList.add("hidden");
+      nextBtn.classList.add("hidden");
+      endBtn.classList.remove("hidden");
+      return;
+    }
+
+    if (s.status === "finished") {
+      clearHostTimer();
+      lobby.classList.add("hidden");
+      qArea.classList.add("hidden");
+      lbArea.classList.remove("hidden");
+      prevBtn.classList.add("hidden");
+      revealBtn.classList.add("hidden");
+      nextBtn.classList.add("hidden");
+      endBtn.classList.add("hidden");
+
+      const lb = document.getElementById("host-leaderboard");
+      lb.innerHTML = "";
+      players
+        .sort((a, b) => (b.score || 0) - (a.score || 0))
+        .forEach((p, rIdx) => {
+          const row = document.createElement("div");
+          row.className = "lb-row";
+          row.innerHTML = `<span>#${rIdx + 1} ${p.name}</span><span>${p.score || 0} pts</span>`;
+          lb.appendChild(row);
+        });
+      return;
+    }
+
+    // Active question / reveal
+    lobby.classList.add("hidden");
+    lbArea.classList.add("hidden");
+    qArea.classList.remove("hidden");
+
+    const qList = s.questions || [];
+    const q = qList[idx];
+    if (!q) return;
+
+    const isRevealed = s.status === "reveal";
+    document.getElementById("host-q-counter").textContent = `Q${idx + 1} of ${qList.length}`;
+    document.getElementById("host-question-text").textContent = q.question;
+
+    // Timer bar
+    const duration = Number(q.time || 20);
+    if (isRevealed) {
+      clearHostTimer();
+      document.getElementById("host-timer-pill").textContent = "Revealed";
+      document.getElementById("host-timer-fill").style.width = "0%";
+    } else {
+      startHostTimer(duration, s.questionStartedAt || Date.now());
+    }
+
+    const mediaSlot = document.getElementById("host-media-slot");
+    const imgEl = document.getElementById("host-stage-image");
+    const imgSrc = settings.showImages ? (isRevealed && q.revealImage ? q.revealImage : q.questionImage) : "";
+    if (imgSrc) {
+      imgEl.src = imgSrc;
+      mediaSlot.classList.remove("hidden");
+    } else {
+      mediaSlot.classList.add("hidden");
+    }
+
+    const grid = document.getElementById("host-options-grid");
+    grid.innerHTML = "";
+    const opts = q.type === "truefalse" ? ["True", "False"] : (q.options || []);
+    opts.forEach((opt, i) => {
+      const val = q.type === "truefalse" ? opt.toLowerCase() : String(i + 1);
+      const div = document.createElement("div");
+      div.className = "option-btn";
+      if (isRevealed && val === String(q.correct).toLowerCase()) div.classList.add("correct");
+      div.innerHTML = `<span class="option-key">${q.type === "truefalse" ? opt[0] : i + 1}</span><span>${opt}</span>`;
+      grid.appendChild(div);
+    });
+
+    const noteCard = document.getElementById("host-note-card");
+    if (isRevealed && q.note) {
+      document.getElementById("host-note-text").textContent = q.note;
+      noteCard.classList.remove("hidden");
+    } else {
+      noteCard.classList.add("hidden");
+    }
+
+    prevBtn.classList.toggle("hidden", idx === 0);
+    revealBtn.classList.toggle("hidden", isRevealed);
+    nextBtn.classList.toggle("hidden", !isRevealed);
+    endBtn.classList.remove("hidden");
+  });
+}
+
+function clearHostTimer() {
+  if (hostTimerInterval) {
+    clearInterval(hostTimerInterval);
+    hostTimerInterval = null;
+  }
+}
+
+function startHostTimer(durationSec, startedAt) {
+  clearHostTimer();
+  const pill = document.getElementById("host-timer-pill");
+  const fill = document.getElementById("host-timer-fill");
+  const tick = () => {
+    const elapsed = (Date.now() - startedAt) / 1000;
+    const rem = Math.max(0, Math.ceil(durationSec - elapsed));
+    const pct = Math.max(0, Math.min(100, (1 - elapsed / durationSec) * 100));
+    pill.textContent = `${rem}s`;
+    fill.style.width = `${pct}%`;
+    fill.classList.toggle("urgent", rem <= 5);
+  };
+  tick();
+  hostTimerInterval = setInterval(tick, 250);
+}
+
+document.getElementById("start-game-btn").addEventListener("click", () => {
+  if (!activeSessionPin) return;
+  autoRevealTriggeredForKey = null;
+  update(ref(db, `sessions/${activeSessionPin}`), {
+    status: "question",
+    currentIndex: 0,
+    questionStartedAt: Date.now()
+  });
+});
+
+document.getElementById("host-prev-btn").addEventListener("click", () => {
+  if (!activeSessionPin) return;
+  const prev = Math.max(0, activeQIndex - 1);
+  autoRevealTriggeredForKey = null;
+  update(ref(db, `sessions/${activeSessionPin}`), {
+    status: "question",
+    currentIndex: prev,
+    questionStartedAt: Date.now()
+  });
+});
+
+document.getElementById("host-reveal-btn").addEventListener("click", () => {
+  if (!activeSessionPin) return;
+  update(ref(db, `sessions/${activeSessionPin}`), { status: "reveal" });
+});
+
+document.getElementById("host-next-btn").addEventListener("click", () => {
+  if (!activeSessionPin || !activeQuiz) return;
+  const next = activeQIndex + 1;
+  autoRevealTriggeredForKey = null;
+  if (next >= (activeQuiz.questions || []).length) {
+    update(ref(db, `sessions/${activeSessionPin}`), { status: "finished" });
+  } else {
+    update(ref(db, `sessions/${activeSessionPin}`), {
+      status: "question",
+      currentIndex: next,
+      questionStartedAt: Date.now()
+    });
+  }
+});
+
+document.getElementById("host-end-btn").addEventListener("click", () => {
+  if (!activeSessionPin) return;
+  update(ref(db, `sessions/${activeSessionPin}`), { status: "finished" });
+});
+
+// Back to Studio while KEEPING the session alive
+document.getElementById("host-back-studio-btn").addEventListener("click", () => {
+  clearHostTimer();
+  if (hostUnsub) { hostUnsub(); hostUnsub = null; }
+  document.body.classList.remove("locked-view");
+  hostView.classList.add("hidden");
+  dashboardView.classList.remove("hidden");
+  checkResumableSession();
+});
