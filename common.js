@@ -1,7 +1,7 @@
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,doc,setDoc,getDoc,getDocs,deleteDoc,updateDoc,serverTimestamp,collection,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import{FB,HOST_EMAIL}from"./firebase-config.js?v=8";
+import{FB,HOST_EMAIL}from"./firebase-config.js?v=9";
 export const LIM=20,SH=["▲","◆","●","■"];
 export let Q=[];
 export const h=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;k.flat().forEach(x=>e.append(x));return e};
@@ -25,7 +25,9 @@ const imgC={};
 export async function getImg(db,key){if(imgC[key]!==undefined)return imgC[key];try{const d=await db.doc("quizImages/"+key).get();imgC[key]=d.exists?d.data().url:""}catch(e){imgC[key]=""}return imgC[key]}
 export function media(db,q,rev,show=true){const slot=h("div","media-slot hidden"),im=h("img");slot.append(im);const key=rev&&q[9]?q[4]+"-r":(q[5]&&show?q[4]:"");if(key)getImg(db,key).then(u=>{if(u){im.src=u;im.onload=()=>fit();slot.classList.remove("hidden");fit()}});return slot}
 export const hostLogout=()=>signOut(auth);
-export const tiles=(q,mode,counts,onPick,mine=-1)=>{const g=h("div","options-grid"),tf=q[8]==="tf";q[1].forEach((o,i)=>{const b=h(mode==="play"||mode==="lock"?"button":"div","option-btn");b.append(h("span","option-key",tf?o[0]:"ABCD"[i]),h("span","",o));if(mode==="lock")b.disabled=true;if(mine===i)b.classList.add("selected");if(mode==="rev"){b.classList.remove("selected");if(i===q[2])b.classList.add("correct");else if(mine===i)b.classList.add("wrong")}if(counts)b.append(h("span","cnt",String(counts[i])));if(mode==="play")b.onclick=()=>onPick(i);g.append(b)});return g};
+export const SHAPES=["▲","◆","●","■"];
+export const kgrid=(q,mine,onPick,locked)=>{const tf=q[8]==="tf",g=h("div","kgrid");q[1].forEach((o,i)=>{const ci=tf?(i===0?1:0):i,b=h("button","ktile k"+ci,SHAPES[ci]);b.setAttribute("aria-label",o);if(locked){b.disabled=true;if(mine!==i)b.classList.add("dim")}else b.onclick=()=>onPick(i);g.append(b)});return g};
+export const tiles=(q,mode,counts,onPick,mine=-1,k=false)=>{const g=h("div","options-grid"),tf=q[8]==="tf";q[1].forEach((o,i)=>{const b=h(mode==="play"||mode==="lock"?"button":"div","option-btn");const ci=tf?(i===0?1:0):i;if(k)b.classList.add("kh","k"+ci);b.append(h("span","option-key",k?SHAPES[ci]:(tf?o[0]:"ABCD"[i])),h("span","",o));if(mode==="lock")b.disabled=true;if(mine===i)b.classList.add("selected");if(mode==="rev"){b.classList.remove("selected");if(i===q[2])b.classList.add("correct");else{if(mine===i)b.classList.add("wrong");if(k)b.classList.add("dim")}}if(counts)b.append(h("span","cnt",String(counts[i])));if(mode==="play")b.onclick=()=>onPick(i);g.append(b)});return g};
 let auth;
 export async function connect(onErr){
  if(FB.apiKey.startsWith("PASTE"))throw new Error("Firebase is not set up yet: edit firebase-config.js");

@@ -4,8 +4,8 @@
 <link rel="stylesheet" href="fluid.css">
 </head><body data-theme="midnight" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
-import{Q,h,fbtn,pts,score,ranking,live,tiles,ptsPill,noteCard,lbRows,media,fit,connect,stamp,loadQuiz,getTheme,setTheme}from"./common.js?v=8";
-import{openSettings,unlock,playCorrect,playWrong,playTick,startMusic,stopMusic}from"./settings.js?v=8";
+import{Q,h,fbtn,pts,score,ranking,live,tiles,ptsPill,noteCard,lbRows,media,fit,connect,stamp,loadQuiz,getTheme,setTheme,kgrid}from"./common.js?v=9";
+import{openSettings,unlock,playCorrect,playWrong,playTick,startMusic,stopMusic}from"./settings.js?v=9";
 if(location.hash==="#host")location.replace("host.html");
 addEventListener("hashchange",()=>{if(location.hash==="#host")location.replace("host.html")});
 addEventListener("resize",()=>fit());
@@ -13,14 +13,14 @@ const $=document.getElementById("app");
 let db,uid,state={phase:"lobby",q:0,t0:0},ans=[],me={name:"",a:{}},seen=0,tick,msg="",seenDoc=false,loaded="",sounded="";
 async function saveMe(){try{await db.doc("answers/"+uid).set({...me,ts:stamp()})}catch(e){msg="Could not save your answer. Check your connection.";render()}}
 function pick(i){const el=Date.now()-seen,lim=(Q[state.q]||[])[6]||20;if(me.a[state.q]||el>lim*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
-const gear=()=>{const b=h("button","btn btn-ghost","⚙ Settings");b.style.cssText="padding:.35rem .7rem;font-size:.78rem";b.onclick=()=>openSettings({onChange:()=>render()});return b};
+const gear=()=>{const b=h("button","btn btn-ghost","⚙ Settings");b.style.cssText="padding:.35rem .7rem;font-size:.78rem";b.onclick=()=>openSettings({onChange:k=>{if(k==="music"||k==="track"){const p=state.phase;(p==="question"||p==="reveal"?startMusic:stopMusic)()}}});return b};
 const shell=(hud,stage,left)=>h("div","app-shell",h("header","top-bar",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("div","brand-title",me.name),h("div","brand-sub","Eco-Brands Quest"))),hud),h("main","card quiz-card",...stage),h("footer","bottom-bar",h("span","muted small",left),gear()));
 function render(){
  clearInterval(tick);$.replaceChildren();const s=state;setTheme(s.theme||getTheme());
  if(!me.name){
   if(s.phase!=="lobby"){$.append(h("main","center-screen",h("div","card auth-card",h("h2","","Quiz in progress"),h("p","muted","This quiz has already started. Ask your host to start a new game."))));return}
-  const i=h("input");i.placeholder="e.g. Aarav";i.maxLength=20;
-  $.append(h("main","center-screen",h("div","card auth-card",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("h1","brand-title","Eco-Brands Quest"),h("p","brand-sub","Enter a nickname to join"))),h("div","",h("label","","Your nickname"),i),h("p","error-text",msg),fbtn("Join game →",()=>{const n=i.value.trim();if(n){unlock();me={name:n,a:{}};msg="";saveMe();render()}}))));return}
+  const i=h("input");i.placeholder="e.g. Aarav";i.maxLength=20;const pi=h("input");pi.placeholder="6-digit PIN";pi.maxLength=6;pi.inputMode="numeric";pi.value=(new URLSearchParams(location.search).get("pin")||"").replace(/\D/g,"").slice(0,6);const needPin=!!s.pin,err=h("p","error-text",msg);
+  $.append(h("main","center-screen",h("div","card auth-card",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("h1","brand-title","Eco-Brands Quest"),h("p","brand-sub","Enter a nickname to join"))),...(needPin?[h("div","",h("label","","Game PIN"),pi)]:[]),h("div","",h("label","","Your nickname"),i),err,fbtn("Join game →",()=>{const n=i.value.trim();if(!n){err.textContent="Please enter a nickname.";return}if(needPin&&pi.value.trim()!==String(s.pin)){err.textContent="That PIN does not match. Check the number on the host screen.";return}unlock();me={name:n,a:{}};msg="";saveMe();render()}))));return}
  const inQ=s.phase==="question"||s.phase==="reveal",rk=ranking(ans).findIndex(x=>x.id===uid)+1,hud=h("div","hud"),pill=h("div","pill",score(me)+" pts");
  if(inQ&&!Q.length){$.append(shell(hud,[h("p","muted","Loading the quiz…")],""));return}
  const q=Q[s.q]||Q[0];let stage,left;
@@ -28,10 +28,10 @@ function render(){
  else if(inQ){
   const rev=s.phase==="reveal",v=me.a[s.q],ok=v&&v.c===q[2],tp=h("div","pill","");left="Question "+(s.q+1)+" of "+Q.length;
   hud.append(ptsPill(q),tp,pill);
-  const wrap=h("div","qwrap"),show=rev||s.showQ!==false;
+  const wrap=h("div","qwrap"),show=rev||s.showQ!==false,kah=!show;
   wrap.append(media(db,q,rev,show));
   if(show)wrap.append(h("h2","question-text",q[0]));
-  wrap.append(tiles(q,rev?"rev":(v?"lock":"play"),null,pick,v?v.c:-1));
+  wrap.append(kah?kgrid(q,v?v.c:-1,pick,!!v):tiles(q,rev?"rev":(v?"lock":"play"),null,pick,v?v.c:-1));
   wrap.append(h("p","status",rev?(!v?"Time's up!":ok?"✅ Correct! +"+pts(v.t,q[6])*q[7]+" points":"❌ Not quite"):(v?"Answer locked! Waiting for the others…":"")));
   if(rev&&q[3])wrap.append(noteCard(q[3]));
   stage=[wrap];
