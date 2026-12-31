@@ -1,4 +1,4 @@
-import{h,fbtn,fit,getTheme,setTheme}from"./common.js?v=10";
+import{h,fbtn,fit,getTheme,setTheme}from"./common.js?v=11";
 export const prefs={sfx:true,music:false,lock:true,scale:1,track:"ambient"};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem("quizprefs")||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem("quizprefs",JSON.stringify(prefs))}catch(e){}};
@@ -39,5 +39,6 @@ export function openSettings(o={}){
   c.append(row("Background music","Plays on this device during questions",sw("music")),row("Music style","Five synthesized tunes",h("div","",ts,fbtn("Preview",()=>{if(Date.now()-pvAt<1500)return;pvAt=Date.now();unlock();const was=!!mus,b=T[prefs.track]||T.ambient;stopMusic();playBar(b);if(was)setTimeout(startMusic,b.ms)},"btn-ghost"))),row("Sound effects","Correct chime, wrong buzz, timer tick",sw("sfx")),row("Compact / locked screen","Fits one screen with no scrolling",sw("lock")))}
  const sl=h("input");sl.type="range";sl.min=.8;sl.max=1.3;sl.step=.05;sl.value=prefs.scale;const lab=h("span","muted small",Math.round(prefs.scale*100)+"% ");
  sl.oninput=()=>{prefs.scale=+sl.value;lab.textContent=Math.round(prefs.scale*100)+"% ";save();apply()};
- c.append(row("Text size","Scales all text",h("div","",lab,sl)),h("div","",fbtn("Done",()=>{m.remove();fit()})));
+ const qsl=h("input");qsl.type="range";qsl.min=1;qsl.max=2.5;qsl.step=.05;qsl.value=o.qs||1;if(o.onQs)qsl.onchange=()=>o.onQs(+qsl.value);
+ c.append(row("Text size","Scales all text",h("div","",lab,sl)),...(o.onQs?[row("Question and options size","Host screen only",qsl)]:[]),h("div","",fbtn("Done",()=>{m.remove();fit()})));
  m.append(c);document.body.append(m)}
