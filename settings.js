@@ -1,4 +1,4 @@
-import{h,fbtn,fit,getTheme,setTheme}from"./common.js?v=9";
+import{h,fbtn,fit,getTheme,setTheme}from"./common.js?v=10";
 export const prefs={sfx:true,music:false,lock:true,scale:1,track:"ambient"};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem("quizprefs")||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem("quizprefs",JSON.stringify(prefs))}catch(e){}};
@@ -32,7 +32,7 @@ export function openSettings(o={}){
  const row=(t,s,ctl)=>h("div","setrow",h("div","",h("div","",t),h("div","muted small",s)),ctl);
  const sw=key=>{const i=h("input");i.type="checkbox";i.checked=!!prefs[key];i.onchange=()=>{prefs[key]=i.checked;save();unlock();if(key==="music"&&!i.checked)stopMusic();if(key==="lock")apply();o.onChange&&o.onChange(key)};return i};
  c.append(h("h2","","Settings"));
- if(o.theme){const s=h("select");[["midnight","Midnight Dark"],["light","Crisp Light"],["saffron","Royal Saffron"],["emerald","Emerald Forest"]].forEach(([v,l])=>{const p=h("option","",l);p.value=v;if(v===(o.curTheme||getTheme()))p.selected=true;s.append(p)});s.onchange=()=>{o.onTheme(s.value)};c.append(row("Colour theme","Used on every page; phones follow the host",s))}
+ if(o.theme){const s=h("select");[["midnight","Midnight Dark"],["light","Crisp Light"],["saffron","Royal Saffron"],["emerald","Emerald Forest"]].forEach(([v,l])=>{const p=h("option","",l);p.value=v;if(v===(o.curTheme||getTheme()))p.selected=true;s.append(p)});s.onchange=()=>{o.onTheme(s.value)};c.append(row("Colour theme",o.themeNote||"Used on every page; answering devices follow the host",s))}
  if(!o.minimal){
   const ts=h("select");TRACKS.forEach(([v,l])=>{const p=h("option","",l);p.value=v;if(v===prefs.track)p.selected=true;ts.append(p)});
   ts.onchange=()=>{prefs.track=ts.value;save();stopMusic();startMusic();o.onChange&&o.onChange("track")};

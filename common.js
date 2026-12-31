@@ -1,7 +1,7 @@
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,doc,setDoc,getDoc,getDocs,deleteDoc,updateDoc,serverTimestamp,collection,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import{FB,HOST_EMAIL}from"./firebase-config.js?v=9";
+import{FB,HOST_EMAIL}from"./firebase-config.js?v=10";
 export const LIM=20,SH=["▲","◆","●","■"];
 export let Q=[];
 export const h=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;k.flat().forEach(x=>e.append(x));return e};
@@ -13,20 +13,20 @@ export const score=p=>Object.entries(p.a||{}).reduce((s,[q,v])=>s+(Q[q]&&v.c===Q
 export const stamp=serverTimestamp;
 export const isActive=p=>!!(p.ts&&p.ts.toMillis&&Date.now()-p.ts.toMillis()<30000);
 export const live=a=>a.filter(p=>isActive(p)||Object.keys(p.a||{}).length>0);
-export const ranking=ans=>live(ans).map(p=>({n:p.name,id:p.id,s:score(p)})).sort((a,b)=>b.s-a.s);
+export const ranking=ans=>live(ans).map(p=>({n:p.name,id:p.id,av:p.av,s:score(p)})).sort((a,b)=>b.s-a.s);
 export const lbEl=(ans,n)=>{const b=ranking(ans),c=h("div","card");b.slice(0,n).forEach((x,i)=>c.append(h("div","row",h("span","",(i+1)+". "+x.n),h("b","",String(x.s)))));if(!b.length)c.append(h("p","","No players yet."));return c};
 export const fbtn=(t,f,c="btn-primary")=>{const b=h("button","btn "+c,t);b.onclick=f;return b};
 export const ptsPill=q=>h("div","pill"+(q[7]===2?" double":""),q[7]===2?"2× Double":"Standard");
 export const noteCard=t=>h("div","note-card",h("div","note-header","💡 Behind the scenes"),h("p","note-text",t));
 export const podium=ans=>h("div","podium",...ranking(ans).slice(0,3).map((x,i)=>h("span","pill",["🥇","🥈","🥉"][i]+" "+x.n+" · "+x.s)));
-export const lbRows=(ans,n)=>{const c=h("div","leaderboard");ranking(ans).slice(0,n).forEach((x,i)=>c.append(h("div","lb-row",h("span","lb-rank","#"+(i+1)),h("span","lb-name",x.n),h("span","lb-pts",x.s+" pts"))));if(!c.children.length)c.append(h("p","muted","No players yet."));return c};
+export const lbRows=(ans,n)=>{const c=h("div","leaderboard");ranking(ans).slice(0,n).forEach((x,i)=>c.append(h("div","lb-row",h("span","lb-rank","#"+(i+1)),avEl(x),h("span","lb-name",x.n),h("span","lb-pts",x.s+" pts"))));if(!c.children.length)c.append(h("p","muted","No players yet."));return c};
 export function fit(){const c=document.querySelector(".quiz-card");if(!c)return;const b=document.body;b.style.setProperty("--fit",1);c.style.overflowY="hidden";if(!b.classList.contains("locked-view"))return;let f=1;for(let i=0;i<10&&c.scrollHeight>c.clientHeight+1&&f>.55;i++){f-=.05;b.style.setProperty("--fit",f.toFixed(2))}if(c.scrollHeight>c.clientHeight+1)c.style.overflowY="auto"}
 const imgC={};
 export async function getImg(db,key){if(imgC[key]!==undefined)return imgC[key];try{const d=await db.doc("quizImages/"+key).get();imgC[key]=d.exists?d.data().url:""}catch(e){imgC[key]=""}return imgC[key]}
 export function media(db,q,rev,show=true){const slot=h("div","media-slot hidden"),im=h("img");slot.append(im);const key=rev&&q[9]?q[4]+"-r":(q[5]&&show?q[4]:"");if(key)getImg(db,key).then(u=>{if(u){im.src=u;im.onload=()=>fit();slot.classList.remove("hidden");fit()}});return slot}
 export const hostLogout=()=>signOut(auth);
 export const SHAPES=["▲","◆","●","■"];
-export const kgrid=(q,mine,onPick,locked)=>{const tf=q[8]==="tf",g=h("div","kgrid");q[1].forEach((o,i)=>{const ci=tf?(i===0?1:0):i,b=h("button","ktile k"+ci,SHAPES[ci]);b.setAttribute("aria-label",o);if(locked){b.disabled=true;if(mine!==i)b.classList.add("dim")}else b.onclick=()=>onPick(i);g.append(b)});return g};
+export const kgrid=(q,mine,onPick,locked,txt,correct=-1)=>{const tf=q[8]==="tf",g=h("div","kgrid"+(txt?" kt":""));q[1].forEach((o,i)=>{const ci=tf?(i===0?1:0):i,b=h("button","ktile k"+ci,h("span","kshape",SHAPES[ci]),...(txt?[h("span","ktxt",o)]:[]));b.setAttribute("aria-label",o);if(locked){b.disabled=true;if(correct>=0){b.classList.add(i===correct?"ok":"dim")}else if(mine!==i)b.classList.add("dim");if(mine===i)b.classList.add("mine")}else b.onclick=()=>onPick(i);g.append(b)});return g};
 export const tiles=(q,mode,counts,onPick,mine=-1,k=false)=>{const g=h("div","options-grid"),tf=q[8]==="tf";q[1].forEach((o,i)=>{const b=h(mode==="play"||mode==="lock"?"button":"div","option-btn");const ci=tf?(i===0?1:0):i;if(k)b.classList.add("kh","k"+ci);b.append(h("span","option-key",k?SHAPES[ci]:(tf?o[0]:"ABCD"[i])),h("span","",o));if(mode==="lock")b.disabled=true;if(mine===i)b.classList.add("selected");if(mode==="rev"){b.classList.remove("selected");if(i===q[2])b.classList.add("correct");else{if(mine===i)b.classList.add("wrong");if(k)b.classList.add("dim")}}if(counts)b.append(h("span","cnt",String(counts[i])));if(mode==="play")b.onclick=()=>onPick(i);g.append(b)});return g};
 let auth;
 export async function connect(onErr){
@@ -44,3 +44,7 @@ export const getTheme=()=>{try{return localStorage.getItem("quiztheme")||"midnig
 export const setTheme=v=>{try{localStorage.setItem("quiztheme",v)}catch(e){}document.body.dataset.theme=v};
 export const themeBar=()=>{const s=h("select");s.style.cssText="width:auto;margin-bottom:.6rem";THEMES.forEach(([v,l])=>{const o=h("option","","Theme: "+l);o.value=v;if(v===getTheme())o.selected=true;s.append(o)});s.onchange=()=>setTheme(s.value);return s};
 if(document.body)document.body.dataset.theme=getTheme();
+export const scoreTo=(p,k)=>Object.entries(p.a||{}).reduce((t,[q,v])=>t+(+q<=k&&Q[q]&&v.c===Q[q][2]?pts(v.t,Q[q][6])*Q[q][7]:0),0);
+export const AV=["🦊","🐼","🐨","🐯","🦁","🐸","🐵","🐰","🐻","🐹","🐮","🐷","🐙","🦄","🐧","🦉","🐢","🐬","🦋","🐞","🐥","🐶","🐱","🦒","🦓","🐘","🦔","🐳","🦜","🐲","🦖","🐝","🦀","🐠","🦈","🦆","🐿️","🦥","🦦","🦩"];
+export const avEl=(p,cls="")=>{const i=(p&&p.av)||0,e=h("span","avatar "+cls,AV[i%AV.length]);e.style.background="hsl("+((i*47)%360)+" 70% 82%)";return e};
+export const pickAv=a=>{const used=new Set(a.map(p=>p.av)),all=AV.map((_,i)=>i),free=all.filter(i=>!used.has(i)),pool=free.length?free:all;return pool[Math.floor(Math.random()*pool.length)]};
