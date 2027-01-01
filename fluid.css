@@ -493,3 +493,16 @@ td{padding:.35rem .5rem;border-bottom:1px solid var(--surface-2);font-size:.85re
 .hq .option-btn{font-size:calc(clamp(1.05rem,2.6vw,2.4rem)*var(--fit,1)*var(--qs,1));padding:0 1.2rem;min-height:0}
 .hq .option-key{font-size:1.1em}
 .hq .note-card{flex-shrink:0}
+
+/* ---- Holler brand palette ---- */
+body[data-theme="holler"]{--bg:#FBF6E9;--surface:#FFFFFF;--surface-2:#EFDFB8;--text:#4C4C4C;--muted:#7A7468;--accent:#596CAB;--accent-text:#FFFFFF;--success:#3f9a6b;--danger:#E7483C;--note-bg:rgba(255,186,19,.2);--note-border:#FFBA13;--note-text:#5a4300}
+body[data-theme="night"]{--bg:#2E2E2E;--surface:#3B3B3B;--surface-2:#4C4C4C;--text:#FBF6E9;--muted:#D9CBA3;--accent:#FFBA13;--accent-text:#3B3B3B;--success:#7EC19D;--danger:#EE8B80;--note-bg:rgba(255,186,19,.16);--note-border:#FFBA13;--note-text:#FFE6A6}
+body[data-theme="peach"]{--bg:#FDF0E8;--surface:#FFFFFF;--surface-2:#F3BDA6;--text:#4C4C4C;--muted:#80706A;--accent:#EE8B80;--accent-text:#3B3B3B;--success:#3f9a6b;--danger:#E7483C;--note-bg:rgba(255,186,19,.2);--note-border:#FFBA13;--note-text:#5a4300}
+body[data-theme="sage"]{--bg:#EEF7F1;--surface:#FFFFFF;--surface-2:#BFE0CE;--text:#4C4C4C;--muted:#5f7a6b;--accent:#596CAB;--accent-text:#FFFFFF;--success:#3f9a6b;--danger:#E7483C;--note-bg:rgba(255,186,19,.2);--note-border:#FFBA13;--note-text:#5a4300}
+.k0{background:#E7483C}.k1{background:#596CAB}.k2{background:#FFBA13}.k3{background:#7EC19D}
+.kh,.ktile{color:#fff!important}
+.shp svg{filter:drop-shadow(0 0 1.5px #4C4C4C) drop-shadow(0 1px 2px rgba(76,76,76,.55))}
+.ktxt,.option-btn.kh span{text-shadow:0 1px 3px rgba(76,76,76,.85)}
+.pcol.p1 .pbar{background:#FFBA13;color:#4C4C4C}
+.pcol.p2 .pbar{background:#7EC19D;color:#4C4C4C}
+.pcol.p3 .pbar{background:#EE8B80;color:#4C4C4C}

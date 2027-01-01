@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Eco-Brands Quest</title>
+<title>Holler</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="fluid.css">
-</head><body data-theme="midnight" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
+</head><body data-theme="holler" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
-import{Q,h,fbtn,pts,score,scoreTo,ranking,live,noteCard,media,fit,connect,stamp,loadQuiz,getTheme,setTheme,kgrid,avEl,pickAv}from"./common.js?v=10";
-import{openSettings}from"./settings.js?v=10";
+import{Q,h,fbtn,pts,score,scoreTo,ranking,live,noteCard,media,fit,connect,stamp,loadQuiz,getTheme,setTheme,kgrid,avEl,pickAv,logo}from"./common.js?v=12";
+import{openSettings}from"./settings.js?v=12";
 if(location.hash==="#host")location.replace("host.html");
 addEventListener("hashchange",()=>{if(location.hash==="#host")location.replace("host.html")});
 addEventListener("resize",()=>fit());
@@ -16,7 +17,7 @@ const dev=()=>{try{return localStorage.getItem("quizdev")}catch(e){return null}}
 async function saveMe(){try{await db.doc("answers/"+uid).set({...me,ts:stamp()})}catch(e){msg="Could not save your answer. Check your connection.";render()}}
 function pick(i){const el=Date.now()-seen,lim=(Q[state.q]||[])[6]||20;if(me.a[state.q]||el>lim*1000)return;me.a[state.q]={c:i,t:el};saveMe();render()}
 const gear=()=>{const b=h("button","btn btn-ghost","⚙ Settings");b.style.cssText="padding:.35rem .7rem;font-size:.78rem";b.onclick=()=>openSettings({minimal:true,theme:true,themeNote:"This device only",curTheme:dev()||state.theme||getTheme(),onTheme:v=>{try{localStorage.setItem("quizdev",v)}catch(e){}setTheme(v)}});return b};
-const shell=(hud,stage,left)=>h("div","app-shell",h("header","top-bar",h("div","brand",avEl(me),h("div","",h("div","brand-title",me.name),h("div","brand-sub","Eco-Brands Quest"))),hud),h("main","card quiz-card",...stage),h("footer","bottom-bar",h("span","muted small",left),gear()));
+const shell=(hud,stage,left)=>h("div","app-shell",h("header","top-bar",h("div","brand",avEl(me),h("div","",h("div","brand-title",me.name),h("div","brand-sub","Holler"))),hud),h("main","card quiz-card",...stage),h("footer","bottom-bar",h("span","muted small",left),gear()));
 function render(){
  clearInterval(tick);$.replaceChildren();const s=state;setTheme(dev()||s.theme||getTheme());
  if(!me.name){
@@ -24,7 +25,7 @@ function render(){
   const i=h("input");i.placeholder="e.g. Aarav";i.maxLength=20;
   const pi=h("input");pi.placeholder="6-digit PIN";pi.maxLength=6;pi.inputMode="numeric";pi.value=(new URLSearchParams(location.search).get("pin")||"").replace(/\D/g,"").slice(0,6);
   const needPin=!!s.pin,err=h("p","error-text",msg);
-  $.append(h("main","center-screen",h("div","card auth-card",h("div","brand",h("span","brand-badge","IQ"),h("div","",h("h1","brand-title","Eco-Brands Quest"),h("p","brand-sub","Join the game"))),...(needPin?[h("div","",h("label","","Game PIN"),pi)]:[]),h("div","",h("label","","Your nickname"),i),err,fbtn("Join game →",()=>{const n=i.value.trim();if(!n){err.textContent="Please enter a nickname.";return}if(needPin&&pi.value.trim()!==String(s.pin)){err.textContent="That PIN does not match. Check the number on the host screen.";return}me={name:n,a:{},av:pickAv(ans)};msg="";saveMe();render()}))));return}
+  $.append(h("main","center-screen",h("div","card auth-card",h("div","brand",logo(40),h("div","",h("h1","brand-title","Holler"),h("p","brand-sub","Join the game"))),...(needPin?[h("div","",h("label","","Game PIN"),pi)]:[]),h("div","",h("label","","Your nickname"),i),err,fbtn("Join game →",()=>{const n=i.value.trim();if(!n){err.textContent="Please enter a nickname.";return}if(needPin&&pi.value.trim()!==String(s.pin)){err.textContent="That PIN does not match. Check the number on the host screen.";return}me={name:n,a:{},av:pickAv(ans)};msg="";saveMe();render()}))));return}
  const inQ=["question","reveal","board"].includes(s.phase),R=ranking(ans),rk=R.findIndex(x=>x.id===uid)+1,hud=h("div","hud"),pill=h("div","pill",score(me)+" pts");
  if(inQ&&!Q.length){$.append(shell(hud,[h("p","muted","Loading the quiz…")],""));return}
  const q=Q[s.q]||Q[0];let stage,left;
@@ -37,7 +38,7 @@ function render(){
   if(show)wrap.append(media(db,q,rev,true),h("h2","question-text",q[0]));
   wrap.append(kgrid(q,v?v.c:-1,pick,rev||!!v,show,rev?q[2]:-1));
   wrap.append(h("p","status",rev?(!v?"Time's up!":ok?"✅ Correct! +"+pts(v.t,q[6])*q[7]+" points":"❌ Not quite"):(v?"Answer locked! Waiting for the others…":"")));
-  if(rev&&q[3])wrap.append(noteCard(q[3]));
+  if(rev)wrap.append(h("p","muted small","Rank #"+(rk||"-")+" of "+R.length+" · "+score(me)+" pts"));if(rev&&q[3])wrap.append(noteCard(q[3]));
   stage=[wrap];
   if(rev)tp.textContent="Answer";
   else{const run=()=>{const r=Math.ceil(((q[6]||20)*1000-(Date.now()-seen))/1000);tp.textContent=Math.max(r,0)+"s";tp.classList.toggle("urgent",r<=5);if(r<=0)clearInterval(tick)};run();tick=setInterval(run,250)}}

@@ -1,16 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Eco-Brands Quest</title>
+<title>Holler</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="fluid.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-</head><body data-theme="midnight" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
+</head><body data-theme="holler" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
-import{Q,h,fbtn,tiles,ptsPill,noteCard,media,getImg,fit,ranking,live,isActive,scoreTo,avEl,connect,hostLogin,hostLogout,loadQuiz,getTheme,setTheme}from"./common.js?v=10";
-import{openSettings,unlock,startMusic,stopMusic,playTick}from"./settings.js?v=10";
+import{Q,h,fbtn,tiles,ptsPill,noteCard,media,getImg,fit,ranking,live,isActive,scoreTo,avEl,connect,hostLogin,hostLogout,loadQuiz,getTheme,setTheme,logo}from"./common.js?v=12";
+import{openSettings,unlock,startMusic,stopMusic,playTick}from"./settings.js?v=12";
 addEventListener("resize",()=>fit());
 const $=document.getElementById("app"),JOIN=new URL("./",location.href).href;
-let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false,quizzes=[],curQuiz="",loadedQ="",showQ=true,theme=getTheme(),pin="",drawn="",qsz=1;
+let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false,quizzes=[],curQuiz="",loadedQ="",showQ=true,theme=getTheme(),pin="",drawn="",qsz=1,animated="";
 try{qsz=+localStorage.getItem("quizqs")||1}catch(e){}
 const applyQs=()=>document.body.style.setProperty("--qs",qsz);applyQs();
 const newPin=()=>String(Math.floor(100000+Math.random()*900000));
@@ -19,7 +20,7 @@ const rePut=()=>put(state.phase==="lobby"?{phase:"lobby",q:0,t0:0}:{phase:state.
 const act=()=>ans.filter(isActive),got=q=>act().filter(p=>p.a&&p.a[q]).length,allIn=q=>{const A=act();return A.length>0&&A.every(p=>p.a&&p.a[q])};
 function revealNow(){const s=state;if(s.phase!=="question"||advancing)return;advancing=true;put({phase:"reveal",q:s.q,t0:s.t0})}
 const rm=async id=>{try{await db.doc("answers/"+id).delete()}catch(e){}};
-async function newGame(){pin=newPin();await put({phase:"lobby",q:0,t0:0});for(const p of ans){try{await db.doc("answers/"+p.id).set({name:p.name,a:{},av:p.av??0})}catch(e){}}}
+async function newGame(){animated="";pin=newPin();await put({phase:"lobby",q:0,t0:0});for(const p of ans){try{await db.doc("answers/"+p.id).set({name:p.name,a:{},av:p.av??0})}catch(e){}}}
 const sure=(key,label,fn,cls="btn-ghost")=>fbtn(ask===key?"Tap again to confirm":label,()=>{if(ask===key){ask="";fn()}else{ask=key;render(true);setTimeout(()=>{if(ask===key){ask="";render(true)}},4000)}},cls);
 const endQuiz=()=>put({phase:"final",q:state.q,t0:0});
 const joinUrl=()=>JOIN+(pin?"?pin="+pin:"");
@@ -30,20 +31,23 @@ function quizPick(){if(!quizzes.length)return h("p","muted small","No quizzes ye
  const sel=h("select");quizzes.forEach(z=>{const o=h("option","",z.title||"Untitled");o.value=z.id;if(z.id===curQuiz)o.selected=true;sel.append(o)});
  sel.onchange=()=>{curQuiz=sel.value;sync();put({phase:"lobby",q:0,t0:0})};return h("div","",h("label","","Quiz ("+Q.length+" questions)"),sel)}
 const musicNow=()=>["question","reveal","board"].includes(state.phase)?startMusic():stopMusic();
-const gear=()=>fbtn("⚙",()=>openSettings({theme:true,curTheme:theme,onTheme:v=>{theme=v;setTheme(v);rePut()},onChange:k=>{if(k==="music"||k==="track")musicNow()}}),"btn-ghost");
-const big=()=>fbtn("🔍 ×"+qsz,()=>{qsz=qsz>=1.6?1:+(qsz+.3).toFixed(1);try{localStorage.setItem("quizqs",qsz)}catch(e){}applyQs();render(true)},"btn-ghost");
-const start=async()=>{if(!Q.length){msg="Choose a quiz with questions first.";render(true);return}unlock();for(const p of ans)if(!isActive(p))await rm(p.id);put({phase:"question",q:0,t0:Date.now()})};
-const count=(el,a,b,ms)=>{const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/ms);el.textContent=Math.round(a+(b-a)*k)+" pts";if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
-function boardEl(k){
+const gear=()=>fbtn("⚙",()=>openSettings({theme:true,curTheme:theme,onTheme:v=>{theme=v;setTheme(v);rePut()},qs:qsz,onQs:v=>{qsz=v;try{localStorage.setItem("quizqs",v)}catch(e){}applyQs();render(true)},onChange:k=>{if(k==="music"||k==="track")musicNow()}}),"btn-ghost");
+const QS=[1,1.25,1.5,1.75,2,2.5];
+const stepQs=d=>{let i=QS.findIndex(x=>x>=qsz-.001);if(i<0)i=0;qsz=QS[Math.max(0,Math.min(QS.length-1,i+d))];try{localStorage.setItem("quizqs",qsz)}catch(e){}applyQs();render(true)};
+const sizeBtns=()=>[fbtn("A−",()=>stepQs(-1),"btn-ghost"),h("span","pill","Size ×"+qsz),fbtn("A+",()=>stepQs(1),"btn-ghost")];
+const start=async()=>{animated="";if(!Q.length){msg="Choose a quiz with questions first.";render(true);return}unlock();for(const p of ans)if(!isActive(p))await rm(p.id);put({phase:"question",q:0,t0:Date.now()})};
+const count=(el,a,b,ms)=>{if(!ms){el.textContent=b+" pts";return}const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/ms);el.textContent=Math.round(a+(b-a)*k)+" pts";if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
+function boardEl(k,anim=true){
  const N=5,P=live(ans).map(p=>({p,a:scoreTo(p,k-1),b:scoreTo(p,k)})),box=h("div","board");box.style.height=N*3.6+"rem";
  if(!P.length){box.append(h("p","muted","No players yet."));return box}
  const ord=key=>[...P].sort((x,y)=>y[key]-x[key]),A=ord("a"),B=ord("b"),ra=new Map(A.map((x,i)=>[x.p.id,i])),rb=new Map(B.map((x,i)=>[x.p.id,i])),ids=new Set([...A.slice(0,N),...B.slice(0,N)].map(x=>x.p.id)),rows=[];
  P.filter(x=>ids.has(x.p.id)).forEach(x=>{const i0=ra.get(x.p.id),rk=h("span","lb-rank","#"+(i0+1)),pt=h("span","lb-pts",x.a+" pts"),gn=h("span","gain",x.b>x.a?"+"+(x.b-x.a):""),r=h("div","brow",rk,avEl(x.p),h("span","lb-name",x.p.name),gn,pt);r.style.setProperty("--i",Math.min(i0,N));if(i0>=N)r.style.opacity=0;box.append(r);rows.push([r,x,rk,pt,gn])});
- setTimeout(()=>rows.forEach(([r,x,rk,pt,gn])=>{const nb=rb.get(x.p.id);r.style.setProperty("--i",Math.min(nb,N));r.style.opacity=nb<N?1:0;rk.textContent="#"+(nb+1);gn.classList.add("on");count(pt,x.a,x.b,1100)}),700);
+ const fin=()=>rows.forEach(([r,x,rk,pt,gn])=>{const nb=rb.get(x.p.id);r.style.setProperty("--i",Math.min(nb,N));r.style.opacity=nb<N?1:0;rk.textContent="#"+(nb+1);gn.classList.add("on");count(pt,x.a,x.b,anim?1100:0)});
+ if(anim)setTimeout(fin,700);else{rows.forEach(([r])=>r.style.transition="none");fin()}
  return box}
 function podiumEl(){
  const R=ranking(ans).slice(0,5),wrap=h("div","pwrap"),pod=h("div","podium3");
- const col=(i,lab,hh)=>{const x=R[i];if(!x)return null;const b=h("div","pbar",lab);b.style.setProperty("--h",hh);return h("div","pcol",h("div","pinfo",...(i===0?[h("div","crown","👑")]:[]),avEl(x,"lg"),h("div","pname",x.n),h("div","ppts",x.s+" pts")),b)};
+ const col=(i,lab,hh)=>{const x=R[i];if(!x)return null;const b=h("div","pbar",lab);b.style.setProperty("--h",hh);return h("div","pcol p"+lab,h("div","pinfo",...(i===0?[h("div","crown","👑")]:[]),avEl(x,"lg"),h("div","pname",x.n),h("div","ppts",x.s+" pts")),b)};
  const c2=col(1,"2","clamp(3rem,19dvh,8rem)"),c1=col(0,"1","clamp(4rem,26dvh,11rem)"),c3=col(2,"3","clamp(2.5rem,13dvh,6rem)");
  [c2,c1,c3].forEach(c=>c&&pod.append(c));
  const row=h("div","row");[3,4].forEach(i=>{const x=R[i];if(x)row.append(h("div","scard",h("span","k",["4th","5th"][i-3]),avEl(x),h("span","",x.n+" · "+x.s+" pts")))});
@@ -52,7 +56,7 @@ function podiumEl(){
  const t=(el,ms)=>el&&setTimeout(()=>el.classList.add("show"),ms);t(c3,500);t(c2,2000);t(c1,3600);t(spec,5400);
  if(!R.length)pod.append(h("p","muted","No players yet."));
  return wrap}
-function render(force){try{const k=state.phase+":"+state.q,still=state.phase==="board"||state.phase==="final";if(!force&&still&&drawn===k&&unlocked)return;drawn=still?k:"";draw()}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
+function render(force){try{const k=state.phase+":"+state.q,still=["reveal","board","final"].includes(state.phase);if(!force&&still&&drawn===k&&unlocked)return;drawn=still?k:"";draw()}catch(e){$.replaceChildren(h("p","","Display error: "+e.message))}}
 function draw(){
  clearInterval(tick);$.replaceChildren();document.body.dataset.theme=theme;
  if(!unlocked){const i=h("input");i.type="password";i.placeholder="Host password";
@@ -70,16 +74,17 @@ function draw(){
   const a=h("a","btn btn-ghost","Admin: edit quizzes");a.href="admin.html";left.append(a);right.append(sure("clear","Remove all players",async()=>{for(const p of ans)await rm(p.id)}),fbtn("Sign out",async()=>{await hostLogout();location.reload()},"btn-ghost"))}
  else if(s.phase==="question"){
   const n=got(s.q),tp=h("div","pill","");if(Q[s.q+1]&&Q[s.q+1][5])getImg(db,Q[s.q+1][4]);
-  hud.append(cnt,ptsPill(q),h("div","pill",n+"/"+act().length+" answered"),tp,big(),gear());
-  stage=[h("div","qwrap",media(db,q,false),h("h2","question-text",q[0]),tiles(q,"show",null,null,-1,true))];
-  left.append(sure("end","End quiz",endQuiz));right.append(fbtn("Reveal now",revealNow,"btn-secondary"));
+  hud.append(cnt,ptsPill(q),h("div","pill",n+"/"+act().length+" answered"),tp,gear());
+  stage=[h("div","qwrap hq",media(db,q,false),h("h2","question-text",q[0]),tiles(q,"show",null,null,-1,true))];
+  left.append(sure("end","End quiz",endQuiz),...sizeBtns());right.append(fbtn("Reveal now",revealNow,"btn-secondary"));
   let last=-1;const run=()=>{const r=Math.ceil((q[6]*1000-(Date.now()-s.t0))/1000);tp.textContent=Math.max(r,0)+"s";tp.classList.toggle("urgent",r<=5);if(r<=5&&r>0&&r!==last){last=r;playTick()}if(r<=0||allIn(s.q)){clearInterval(tick);revealNow()}};run();tick=setInterval(run,250);
   if(allIn(s.q))revealNow()}
  else if(s.phase==="reveal"){
   const cn=[0,0,0,0];live(ans).forEach(p=>{const v=p.a&&p.a[s.q];if(v)cn[v.c]++});
-  hud.append(cnt,ptsPill(q),big(),gear());
-  stage=[h("div","qwrap",media(db,q,true),h("h2","question-text",q[0]),tiles(q,"rev",cn,null,-1,true),...(q[3]?[noteCard(q[3])]:[]))];
-  left.append(sure("end","End quiz",endQuiz));right.append(fbtn("Leaderboard →",()=>put({phase:"board",q:s.q,t0:0})))}
+  const last=s.q+1>=Q.length,anim=animated!==s.q;animated=s.q;
+  hud.append(cnt,ptsPill(q),gear());
+  stage=[h("div","split",h("div","qwrap hq",media(db,q,true),h("h2","question-text",q[0]),tiles(q,"rev",cn,null,-1,true),...(q[3]?[noteCard(q[3])]:[])),h("div","side",h("h3","","🏆 Leaderboard"),boardEl(s.q,anim)))];
+  left.append(sure("end","End quiz",endQuiz),...sizeBtns());right.append(fbtn(last?"Final results →":"Next question →",()=>put(last?{phase:"final",q:s.q,t0:0}:{phase:"question",q:s.q+1,t0:Date.now()})))}
  else if(s.phase==="board"){
   const last=s.q+1>=Q.length;hud.append(cnt,gear());
   stage=[h("h2","","🏆 Leaderboard"),boardEl(s.q)];
@@ -87,13 +92,13 @@ function draw(){
  else{hud.append(gear());stage=[h("h2","","🏆 Final results"),podiumEl()];right.append(sure("new","New game (keep players)",newGame))}
  if(msg)stage.unshift(h("p","error-text",msg));
  musicNow();
- $.append(h("div","app-shell",h("header","top-bar",h("div","brand",h("span","brand-badge","LIVE"),h("div","",h("div","brand-title",z?z.title:"Eco-Brands Quest"),h("div","brand-sub",(["question","reveal","board"].includes(s.phase)?"Q"+(s.q+1)+"/"+Q.length+" · ":"")+s.phase.toUpperCase()))),hud),h("main","card quiz-card",...stage),h("footer","bottom-bar",left,right)));
+ $.append(h("div","app-shell",h("header","top-bar",h("div","brand",logo(36),h("div","",h("div","brand-title",z?z.title:"Holler"),h("div","brand-sub",(["question","reveal","board"].includes(s.phase)?"Q"+(s.q+1)+"/"+Q.length+" · ":"")+s.phase.toUpperCase()))),hud),h("main","card quiz-card",...stage),h("footer","bottom-bar",left,right)));
  requestAnimationFrame(fit);
 }
 (async()=>{
  let isHost;try{({db,isHost}=await connect(e=>{msg="Database error: "+e.code;render(true)}))}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
  unlocked=isHost;
- db.doc("game/state").onSnapshot(sn=>{state=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};advancing=false;if(state.quiz&&state.quiz!==curQuiz)curQuiz=state.quiz;showQ=state.showQ!==false;if(state.pin)pin=state.pin;if(state.theme){theme=state.theme;setTheme(theme)}if(unlocked&&state.phase==="lobby"&&!state.pin){pin=newPin();rePut()}sync();render()});
+ db.doc("game/state").onSnapshot(sn=>{state=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};advancing=false;if(state.quiz&&state.quiz!==curQuiz)curQuiz=state.quiz;showQ=state.showQ!==false;if(state.pin)pin=state.pin;if(state.theme){setTheme(state.theme);theme=getTheme()}if(unlocked&&state.phase==="lobby"&&!state.pin){pin=newPin();rePut()}sync();render()});
  db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(!curQuiz&&quizzes.length){curQuiz=quizzes[0].id;sync();if(unlocked&&state.phase==="lobby")put({phase:"lobby",q:0,t0:0})}render()});
  db.collection("answers").onSnapshot(sn=>{ans=sn.docs.map(d=>({...d.data(),id:d.id}));if(unlocked)render()});
  render();
