@@ -6,8 +6,8 @@
 <link rel="stylesheet" href="fluid.css">
 </head><body data-theme="holler" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
-import{Q,h,fbtn,pts,score,scoreTo,ranking,live,noteCard,media,fit,connect,stamp,loadQuiz,getTheme,setTheme,kgrid,avEl,pickAv,logo}from"./common.js?v=12";
-import{openSettings}from"./settings.js?v=12";
+import{Q,h,fbtn,pts,score,scoreTo,ranking,live,noteCard,media,fit,connect,stamp,loadQuiz,getTheme,setTheme,kgrid,avEl,pickAv,logo}from"./common.js?v=13";
+import{openSettings}from"./settings.js?v=13";
 if(location.hash==="#host")location.replace("host.html");
 addEventListener("hashchange",()=>{if(location.hash==="#host")location.replace("host.html")});
 addEventListener("resize",()=>fit());
@@ -26,10 +26,12 @@ function render(){
   const pi=h("input");pi.placeholder="6-digit PIN";pi.maxLength=6;pi.inputMode="numeric";pi.value=(new URLSearchParams(location.search).get("pin")||"").replace(/\D/g,"").slice(0,6);
   const needPin=!!s.pin,err=h("p","error-text",msg);
   $.append(h("main","center-screen",h("div","card auth-card",h("div","brand",logo(40),h("div","",h("h1","brand-title","Holler"),h("p","brand-sub","Join the game"))),...(needPin?[h("div","",h("label","","Game PIN"),pi)]:[]),h("div","",h("label","","Your nickname"),i),err,fbtn("Join game →",()=>{const n=i.value.trim();if(!n){err.textContent="Please enter a nickname.";return}if(needPin&&pi.value.trim()!==String(s.pin)){err.textContent="That PIN does not match. Check the number on the host screen.";return}me={name:n,a:{},av:pickAv(ans)};msg="";saveMe();render()}))));return}
- const inQ=["question","reveal","board"].includes(s.phase),R=ranking(ans),rk=R.findIndex(x=>x.id===uid)+1,hud=h("div","hud"),pill=h("div","pill",score(me)+" pts");
+ const inQ=["read","question","reveal","board"].includes(s.phase),R=ranking(ans),rk=R.findIndex(x=>x.id===uid)+1,hud=h("div","hud"),pill=h("div","pill",score(me)+" pts");
  if(inQ&&!Q.length){$.append(shell(hud,[h("p","muted","Loading the quiz…")],""));return}
  const q=Q[s.q]||Q[0];let stage,left;
  if(s.phase==="lobby"){hud.append(pill);left="Lobby";stage=[h("div","ctr",avEl(me,"lg"),h("h2","","You're in, "+me.name+"!"),h("p","muted","Waiting for the host to start. Keep this page open."),h("p","error-text",msg))]}
+ else if(s.phase==="intro"){hud.append(pill);left="Starting…";stage=[h("div","ctr",avEl(me,"lg"),h("h2","","Get ready!"),h("p","muted",s.title||""))]}
+ else if(s.phase==="read"){hud.append(pill);left="Question "+(s.q+1)+" of "+Q.length;stage=[h("div","ctr",h("h2","question-text",s.showQ!==false?q[0]:"Look at the screen"),h("p","muted","Get ready to answer…"))]}
  else if(s.phase==="board"){const gain=scoreTo(me,s.q)-scoreTo(me,s.q-1);hud.append(pill);left="Question "+(s.q+1)+" of "+Q.length;stage=[h("div","ctr",avEl(me,"lg"),h("h2","","#"+(rk||"-")+" of "+R.length),h("div","pin-display",score(me)+" pts"),h("p","muted",gain?"+"+gain+" this question":"No points this time"))]}
  else if(inQ){
   const rev=s.phase==="reveal",v=me.a[s.q],ok=v&&v.c===q[2],tp=h("div","pill",""),show=rev||s.showQ!==false;left="Question "+(s.q+1)+" of "+Q.length;

@@ -506,3 +506,46 @@ body[data-theme="sage"]{--bg:#EEF7F1;--surface:#FFFFFF;--surface-2:#BFE0CE;--tex
 .pcol.p1 .pbar{background:#FFBA13;color:#4C4C4C}
 .pcol.p2 .pbar{background:#7EC19D;color:#4C4C4C}
 .pcol.p3 .pbar{background:#EE8B80;color:#4C4C4C}
+
+/* ---- round 8: host layout, pattern, no shadows ---- */
+.shp svg{filter:none}
+.ktxt,.option-btn.kh span{text-shadow:none}
+.pat{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill-opacity='.13'%3E%3Cpath fill='%23E7483C' transform='translate(18 12) scale(1.4)' d='M12 2l8.66 5v10L12 22l-8.66-5V7z'/%3E%3Cpath fill='%23596CAB' transform='translate(98 8) scale(1.4)' d='M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18l-6.5 4 1.7-7.4-5.7-5 7.5-.7z'/%3E%3Cpath fill='%23FFBA13' transform='translate(16 92) scale(1.4)' d='M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'/%3E%3Cpath fill='%237EC19D' fill-rule='evenodd' transform='translate(96 94) scale(1.4)' d='M12 2a10 10 0 100 20 10 10 0 000-20zm0 5a5 5 0 110 10 5 5 0 010-10z'/%3E%3C/g%3E%3C/svg%3E");background-size:160px 160px}
+.lobby{margin:auto;display:flex;flex-direction:column;align-items:center;gap:.6rem;text-align:center;width:100%;max-width:34rem}
+.lobbyform{width:100%;display:flex;flex-direction:column;gap:.6rem;align-items:stretch;text-align:left}
+.lobbyplayers{width:100%}
+.lobbyplayers .player-chip-list{justify-content:center}
+.introtitle{font-size:clamp(2rem,6vw,4.5rem);line-height:1.1}
+.cd{font-size:clamp(5rem,22vw,14rem);font-weight:800;color:var(--accent);line-height:1}
+.cd.pop{animation:pop .7s ease-out}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
+@keyframes shrink{from{width:100%}to{width:0}}
+.readbox{margin:auto;display:flex;flex-direction:column;align-items:center;gap:1.2rem;width:100%}
+.qbanner{background:var(--surface);border:1px solid var(--surface-2);border-radius:1rem;padding:.7rem 1.2rem;text-align:center;font-weight:800;font-size:calc(clamp(1.2rem,3vw,2.6rem)*var(--qs,1));line-height:1.2;flex-shrink:0}
+.qbanner.big{font-size:calc(clamp(1.6rem,4.4vw,3.6rem)*var(--qs,1));padding:1.2rem 1.6rem;max-width:62rem;width:100%}
+.rbar{width:min(40rem,80%);height:.6rem;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.rfill{height:100%;background:var(--accent)}
+.qscreen{display:flex;flex-direction:column;gap:.7rem;height:100%;min-height:0}
+.qmid,.rmid{flex:1;min-height:4rem;display:flex;align-items:center;gap:1rem}
+.qmid .mbox,.rmid .mbox{flex:1;min-width:0;height:100%}
+.mbox{display:grid;place-items:center;overflow:hidden;min-height:0}
+.mbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:1rem}
+.mbox .ph{opacity:.25}
+.bw{display:flex;flex-direction:column;align-items:center;gap:.3rem;flex-shrink:0}
+.bubble{width:clamp(3.4rem,8vw,5.5rem);height:clamp(3.4rem,8vw,5.5rem);border-radius:50%;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font-weight:800;font-size:clamp(1.3rem,3vw,2.3rem)}
+.bubble.urgent{background:var(--danger);color:#fff}
+.cap{font-size:.75rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.hopts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;flex-shrink:0}
+.hopt{display:flex;align-items:center;gap:.8rem;border-radius:.9rem;padding:.5rem 1rem;color:#fff;font-weight:700;min-height:clamp(3.2rem,10dvh,6rem);font-size:calc(clamp(1rem,2.1vw,1.8rem)*var(--qs,1))}
+.hkey{display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:.5em;background:rgba(255,255,255,.28);flex-shrink:0}
+.hkey .shp{font-size:1.2em}
+.htxt{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.15}
+.hopt.dim{opacity:.35}
+.hopt .mark{font-size:1.4em;font-weight:800}
+.chart{flex:1;min-width:0;height:100%;display:flex;align-items:stretch;justify-content:center;gap:clamp(.5rem,2vw,1.4rem)}
+.bcol{display:flex;flex-direction:column;width:clamp(3.2rem,9vw,7rem)}
+.barwrap{flex:1;min-height:0;display:flex;align-items:flex-end}
+.bar{width:100%;border-radius:.6rem .6rem 0 0;height:0;transition:height .9s ease}
+.blab{display:flex;justify-content:center;align-items:center;gap:.3rem;color:#fff;font-weight:800;padding:.25rem .4rem;border-radius:.4rem;font-size:1.05rem}
+.blab .shp{font-size:1.1em}
+.dimcol{opacity:.55}

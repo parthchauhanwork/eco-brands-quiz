@@ -1,4 +1,4 @@
-import{h,fbtn,fit,getTheme,setTheme,THEMES}from"./common.js?v=12";
+import{h,fbtn,fit,getTheme,setTheme,THEMES}from"./common.js?v=13";
 export const prefs={sfx:true,music:false,lock:true,scale:1,track:"ambient"};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem("quizprefs")||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem("quizprefs",JSON.stringify(prefs))}catch(e){}};

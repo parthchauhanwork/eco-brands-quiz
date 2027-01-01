@@ -1,7 +1,7 @@
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,doc,setDoc,getDoc,getDocs,deleteDoc,updateDoc,serverTimestamp,collection,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import{FB,HOST_EMAIL}from"./firebase-config.js?v=12";
+import{FB,HOST_EMAIL}from"./firebase-config.js?v=13";
 export const LIM=20,SH=["▲","◆","●","■"];
 export let Q=[];
 export const h=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;k.flat().forEach(x=>e.append(x));return e};
