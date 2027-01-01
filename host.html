@@ -3,7 +3,7 @@
 <title>Holler</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="fluid.css">
+<link rel="stylesheet" href="fluid.css?v=14">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head><body data-theme="holler" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
@@ -12,8 +12,8 @@ import{openSettings,unlock,startMusic,stopMusic,playTick}from"./settings.js?v=13
 addEventListener("resize",()=>fit());
 const $=document.getElementById("app"),JOIN=new URL("./",location.href).href;
 let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false,quizzes=[],curQuiz="",loadedQ="",showQ=true,theme=getTheme(),pin="",drawn="",qsz=1,animR="",animB="";
-try{qsz=+localStorage.getItem("quizqs")||1}catch(e){}
-const applyQs=()=>document.body.style.setProperty("--qs",qsz);applyQs();
+try{localStorage.removeItem("quizqs")}catch(e){}
+document.body.style.removeProperty("--qs");
 const newPin=()=>String(Math.floor(100000+Math.random()*900000));
 const readSecs=q=>{const n=((q&&q[0])||"").length;return Math.min(10,5+Math.max(0,Math.ceil((n-60)/20)))};
 const title=()=>(quizzes.find(x=>x.id===curQuiz)||{}).title||"";
@@ -34,10 +34,7 @@ function quizPick(){if(!quizzes.length)return h("p","muted small","No quizzes ye
  const sel=h("select");quizzes.forEach(z=>{const o=h("option","",z.title||"Untitled");o.value=z.id;if(z.id===curQuiz)o.selected=true;sel.append(o)});
  sel.onchange=()=>{curQuiz=sel.value;sync();put({phase:"lobby",q:0,t0:0})};return h("div","",h("label","","Quiz ("+Q.length+" questions)"),sel)}
 const musicNow=()=>["intro","read","question","reveal","board"].includes(state.phase)?startMusic():stopMusic();
-const gear=()=>fbtn("⚙",()=>openSettings({theme:true,curTheme:theme,onTheme:v=>{theme=v;setTheme(v);rePut()},qs:qsz,onQs:v=>{qsz=v;try{localStorage.setItem("quizqs",v)}catch(e){}applyQs();render(true)},onChange:k=>{if(k==="music"||k==="track")musicNow()}}),"btn-ghost");
-const QS=[1,1.25,1.5,1.75,2,2.5];
-const stepQs=d=>{let i=QS.findIndex(x=>x>=qsz-.001);if(i<0)i=0;qsz=QS[Math.max(0,Math.min(QS.length-1,i+d))];try{localStorage.setItem("quizqs",qsz)}catch(e){}applyQs();render(true)};
-const sizeBtns=()=>[fbtn("A−",()=>stepQs(-1),"btn-ghost"),h("span","pill","Size ×"+qsz),fbtn("A+",()=>stepQs(1),"btn-ghost")];
+const gear=()=>fbtn("⚙",()=>openSettings({theme:true,curTheme:theme,onTheme:v=>{theme=v;setTheme(v);rePut()},onChange:k=>{if(k==="music"||k==="track")musicNow()}}),"btn-ghost");
 const start=async()=>{if(!Q.length){msg="Choose a quiz with questions first.";render(true);return}animR=animB="";unlock();for(const p of ans)if(!isActive(p))await rm(p.id);put({phase:"intro",q:0,t0:Date.now()})};
 const ci=(q,i)=>q[8]==="tf"?(i===0?3:0):i;
 function mbox(key,has){const b=h("div","mbox");if(has&&key)getImg(db,key).then(u=>{if(u){const i=h("img","");i.src=u;b.replaceChildren(i)}});else{const l=logo(110);l.classList.add("ph");b.append(l)}return b}
@@ -96,13 +93,13 @@ function draw(){
   const n=got(s.q),tp=h("div","bubble","");if(Q[s.q+1]&&Q[s.q+1][5])getImg(db,Q[s.q+1][4]);
   hud.append(cnt,ptsPill(q),gear());
   stage=[h("div","qscreen",h("div","qbanner",q[0]),h("div","qmid",h("div","bw",tp),mbox(q[4],q[5]),h("div","bw",h("div","bubble",String(n)),h("div","cap","Answers"))),hopts(q,"show"))];
-  left.append(sure("end","End quiz",endQuiz),...sizeBtns());right.append(fbtn("Reveal now",revealNow,"btn-secondary"));
+  left.append(sure("end","End quiz",endQuiz));right.append(fbtn("Reveal now",revealNow,"btn-secondary"));
   let last=-1;const run=()=>{const r=Math.ceil((q[6]*1000-(Date.now()-s.t0))/1000);tp.textContent=Math.max(r,0);tp.classList.toggle("urgent",r<=5);if(r<=5&&r>0&&r!==last){last=r;playTick()}if(r<=0||allIn(s.q)){clearInterval(tick);revealNow()}};run();tick=setInterval(run,250)}
  else if(s.phase==="reveal"){
   const cn=[0,0,0,0];live(ans).forEach(p=>{const v=p.a&&p.a[s.q];if(v)cn[v.c]++});const anim=animR!==s.q;animR=s.q;
   hud.append(cnt,ptsPill(q),gear());
   stage=[h("div","qscreen",h("div","qbanner",q[0]),h("div","rmid",...(q[9]?[mbox(q[4]+"-r",true)]:[]),chart(q,cn,anim)),...(q[3]?[noteCard(q[3])]:[]),hopts(q,"rev"))];
-  left.append(sure("end","End quiz",endQuiz),...sizeBtns());right.append(fbtn("Leaderboard →",()=>put({phase:"board",q:s.q,t0:0})))}
+  left.append(sure("end","End quiz",endQuiz));right.append(fbtn("Leaderboard →",()=>put({phase:"board",q:s.q,t0:0})))}
  else if(s.phase==="board"){
   pat=true;const last=s.q+1>=Q.length,anim=animB!==s.q;animB=s.q;hud.append(cnt,gear());
   stage=[h("h2","","🏆 Leaderboard"),boardEl(s.q,anim)];
