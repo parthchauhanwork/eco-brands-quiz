@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Quiz admin</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="fluid.css?v=14">
+<link rel="stylesheet" href="fluid.css?v=15">
 </head><body data-theme="holler"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
-import{h,fbtn,connect,hostLogin,hostLogout,tiles,noteCard,logo,THEMES}from"./common.js?v=13";
-import{SEED}from"./seed.js?v=13";
+import{h,fbtn,connect,hostLogin,hostLogout,tiles,noteCard,logo,THEMES}from"./common.js?v=15";
+import{SEED}from"./seed.js?v=15";
 const $=document.getElementById("app");
 let db,isHost,unlocked=false,msg="",quizzes=[],cur=null,qs=[],sel=0,E=null,dirty=false,imgs={q:"",r:""},ask="",theme="holler";
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const refresh=async()=>{const s=await db.collection("quizzes/"+cur+"/questions").get();qs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.n-b.n)};
-async function shrink(file){const bmp=await createImageBitmap(file);let w=Math.min(800,bmp.width),q=0.8,url="";
- for(let i=0;i<10;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);url=cv.toDataURL("image/jpeg",q);if(url.length*0.75<=140000)break;if(q>0.5)q-=0.1;else w=Math.round(w*0.8)}
+async function shrink(file,cb){const bmp=await createImageBitmap(file);let w=Math.min(800,bmp.width),q=0.8,url="";
+ for(let i=0;i<10;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);url=cv.toDataURL("image/jpeg",q);cb&&cb((i+1)/6);if(url.length*0.75<=140000)break;if(q>0.5)q-=0.1;else w=Math.round(w*0.8)}
  return url}
 async function seed(){const id=nid();await db.doc("quizzes/"+id).set({title:"Eco-Brands Quest (starter)",created:Date.now()});let n=0;for(const[t,o,c,s]of SEED)await db.doc("quizzes/"+id+"/questions/"+nid()).set({t,o,c,s,n:n++,img:false})}
 async function delQuiz(id){cur=id;await refresh();for(const q of qs){try{await db.doc("quizImages/"+q.id).delete();await db.doc("quizImages/"+q.id+"-r").delete()}catch(e){}await db.doc("quizzes/"+id+"/questions/"+q.id).delete()}await db.doc("quizzes/"+id).delete();cur=null;draw()}
@@ -46,13 +46,13 @@ async function addQ(){await saveE();await db.doc(qpath(nid())).set({t:"New quest
 async function delQ(){const id=E.id;for(const k of[id,id+"-r"])try{await db.doc("quizImages/"+k).delete()}catch(e){}await db.doc(qpath(id)).delete();dirty=false;await refresh();sel=Math.max(0,Math.min(sel,qs.length-1));await loadE();draw()}
 async function move(i,d){await saveE();const a=qs[i],b=qs[i+d];if(!b)return;await db.doc(qpath(a.id)).update({n:b.n});await db.doc(qpath(b.id)).update({n:a.n});await refresh();sel=i+d;await loadE();draw()}
 async function shuffleAll(){await saveE();for(const q of qs){if((q.type||"mc")!=="mc"||!q.o)continue;const arr=shufArr(q.o.map((v,k)=>({v,c:k===q.c})));await db.doc(qpath(q.id)).update({o:arr.map(a=>a.v),c:arr.findIndex(a=>a.c)})}await refresh();await loadE();draw()}
-async function upload(key,f,st){st.textContent="Resizing…";try{const url=await shrink(f),flag=key==="r"?"rimg":"img";await db.doc("quizImages/"+E.id+(key==="r"?"-r":"")).set({url});imgs[key]=url;E[flag]=true;dirty=true;await saveE();draw()}catch(e){st.textContent="Could not use that image: "+(e.message||e.code)}}
+async function upload(key,f,st,P){P(4,"Reading image…");try{const url=await shrink(f,p=>P(4+Math.min(1,p)*44,"Resizing…")),flag=key==="r"?"rimg":"img";P(52,"Uploading…");let pr=52;const iv=setInterval(()=>{pr=Math.min(92,pr+4);P(pr,"Uploading…")},200);try{await db.doc("quizImages/"+E.id+(key==="r"?"-r":"")).set({url})}finally{clearInterval(iv)}P(100,"Done ✓ ("+Math.round(url.length*.75/1000)+" KB)");imgs[key]=url;E[flag]=true;dirty=true;await saveE();setTimeout(draw,700)}catch(e){P(0,"");st.textContent="Could not use that image: "+(e.message||e.code)}}
 async function removeImg(key){const flag=key==="r"?"rimg":"img";try{await db.doc("quizImages/"+E.id+(key==="r"?"-r":"")).delete()}catch(e){}imgs[key]="";E[flag]=false;dirty=true;await saveE();draw()}
 const prevQ=()=>[E.t||"…",E.type==="tf"?["True","False"]:E.o.map(x=>x||"…"),E.c,E.s,E.id,false,E.time,E.pts,E.type,false];
 function pv(){const p=document.getElementById("pv");if(!p)return;p.replaceChildren(h("h3","","Preview (answer reveal)"),h("h2","question-text",E.t||"…"),tiles(prevQ(),"rev"),...(E.s?[noteCard(E.s)]:[]))}
-function zone(label,key){const d=h("div",""),box=h("div","drop"),st=document.getElementById("st")||h("span","","");const fi=h("input");fi.type="file";fi.accept="image/*";fi.style.display="none";fi.onchange=()=>{if(fi.files[0])upload(key,fi.files[0],st)};
+function zone(label,key){const d=h("div",""),box=h("div","drop"),st=document.getElementById("st")||h("span","","");const fi=h("input");fi.type="file";fi.accept="image/*";fi.style.display="none";const pg=h("div","prog",h("div","pfb")),pl=h("div","muted small","");const P=(p,t)=>{pg.classList.toggle("on",p>0);pg.firstChild.style.width=p+"%";pl.textContent=t};fi.onchange=()=>{if(fi.files[0])upload(key,fi.files[0],st,P)};
  if(imgs[key]){const im=h("img");im.src=imgs[key];box.append(im)}else box.append(h("span","muted small","+ Add image"));box.onclick=()=>fi.click();
- d.append(h("label","",label),box,fi);if(imgs[key])d.append(fbtn("Remove",()=>removeImg(key),"btn-ghost"));return d}
+ d.append(h("label","",label),box,fi,pg,pl);if(imgs[key])d.append(fbtn("Remove",()=>removeImg(key),"btn-ghost"));return d}
 function editor(){
  const z=quizzes.find(x=>x.id===cur)||{},tt=h("input");tt.value=z.title||"";
  const top=h("div","card",h("div","",fbtn("← All quizzes",async()=>{await saveE();cur=null;E=null;draw()},"btn-ghost")),h("label","","Quiz title"),tt,h("div","",fbtn("Save title",()=>db.doc("quizzes/"+cur).set({title:tt.value.trim()||"Untitled",created:z.created||Date.now()})),fbtn("Add question",addQ,"btn-secondary"),sure("shuf","Shuffle all answer positions",shuffleAll)));

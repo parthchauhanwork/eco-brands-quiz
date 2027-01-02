@@ -3,21 +3,22 @@
 <title>Holler</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="fluid.css?v=14">
+<link rel="stylesheet" href="fluid.css?v=15">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head><body data-theme="holler" class="locked-view"><div id="app"><p class="muted" style="padding:1rem">Connecting…</p></div>
 <script type="module">
-import{Q,h,fbtn,ptsPill,noteCard,getImg,fit,ranking,live,isActive,scoreTo,avEl,logo,shapeEl,connect,hostLogin,hostLogout,loadQuiz,getTheme,setTheme}from"./common.js?v=13";
-import{openSettings,unlock,startMusic,stopMusic,playTick}from"./settings.js?v=13";
+import{Q,h,fbtn,ptsPill,noteCard,getImg,fit,ranking,live,isActive,scoreTo,avEl,logo,shapeEl,connect,hostLogin,hostLogout,loadQuiz,getTheme,setTheme,mark,setLabels}from"./common.js?v=15";
+import{openSettings,unlock,startMusic,stopMusic,playTick}from"./settings.js?v=15";
 addEventListener("resize",()=>fit());
 const $=document.getElementById("app"),JOIN=new URL("./",location.href).href;
-let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false,quizzes=[],curQuiz="",loadedQ="",showQ=true,theme=getTheme(),pin="",drawn="",qsz=1,animR="",animB="";
+let db,state={phase:"lobby",q:0,t0:0},ans=[],tick,msg="",unlocked=false,ask="",advancing=false,quizzes=[],curQuiz="",loadedQ="",showQ=true,theme=getTheme(),pin="",drawn="",qsz=1,animR="",animB="",labels="sym";
+const getPat=()=>{try{return localStorage.getItem("quizpat")||"shapes"}catch(e){return"shapes"}};const setPat=v=>{try{localStorage.setItem("quizpat",v)}catch(e){}};
 try{localStorage.removeItem("quizqs")}catch(e){}
 document.body.style.removeProperty("--qs");
 const newPin=()=>String(Math.floor(100000+Math.random()*900000));
 const readSecs=q=>{const n=((q&&q[0])||"").length;return Math.min(10,5+Math.max(0,Math.ceil((n-60)/20)))};
 const title=()=>(quizzes.find(x=>x.id===curQuiz)||{}).title||"";
-const put=async o=>{try{await db.doc("game/state").set({...o,quiz:curQuiz,showQ,theme,pin,title:title()})}catch(e){advancing=false;msg="Could not save: "+(e.code||e.message)+". Check the host email in the Firestore rules.";render(true)}};
+const put=async o=>{try{await db.doc("game/state").set({...o,quiz:curQuiz,showQ,theme,pin,labels,title:title()})}catch(e){advancing=false;msg="Could not save: "+(e.code||e.message)+". Check the host email in the Firestore rules.";render(true)}};
 const adv=o=>{if(advancing)return;advancing=true;put(o)};
 const rePut=()=>put(state.phase==="lobby"?{phase:"lobby",q:0,t0:0}:{phase:state.phase,q:state.q,t0:state.t0,...(state.rd?{rd:state.rd}:{})});
 const act=()=>ans.filter(isActive),got=q=>act().filter(p=>p.a&&p.a[q]).length,allIn=q=>{const A=act();return A.length>0&&A.every(p=>p.a&&p.a[q])};
@@ -34,13 +35,13 @@ function quizPick(){if(!quizzes.length)return h("p","muted small","No quizzes ye
  const sel=h("select");quizzes.forEach(z=>{const o=h("option","",z.title||"Untitled");o.value=z.id;if(z.id===curQuiz)o.selected=true;sel.append(o)});
  sel.onchange=()=>{curQuiz=sel.value;sync();put({phase:"lobby",q:0,t0:0})};return h("div","",h("label","","Quiz ("+Q.length+" questions)"),sel)}
 const musicNow=()=>["intro","read","question","reveal","board"].includes(state.phase)?startMusic():stopMusic();
-const gear=()=>fbtn("⚙",()=>openSettings({theme:true,curTheme:theme,onTheme:v=>{theme=v;setTheme(v);rePut()},onChange:k=>{if(k==="music"||k==="track")musicNow()}}),"btn-ghost");
+const gear=()=>fbtn("⚙",()=>openSettings({theme:true,curTheme:theme,pat:getPat(),onPat:v=>{setPat(v);render(true)},onTheme:v=>{theme=v;setTheme(v);rePut()},onChange:k=>{if(k==="music"||k==="track")musicNow()}}),"btn-ghost");
 const start=async()=>{if(!Q.length){msg="Choose a quiz with questions first.";render(true);return}animR=animB="";unlock();for(const p of ans)if(!isActive(p))await rm(p.id);put({phase:"intro",q:0,t0:Date.now()})};
 const ci=(q,i)=>q[8]==="tf"?(i===0?3:0):i;
 function mbox(key,has){const b=h("div","mbox");if(has&&key)getImg(db,key).then(u=>{if(u){const i=h("img","");i.src=u;b.replaceChildren(i)}});else{const l=logo(110);l.classList.add("ph");b.append(l)}return b}
-function hopts(q,mode){const g=h("div","hopts");q[1].forEach((o,i)=>{const c=ci(q,i),b=h("div","hopt k"+c,h("span","hkey",shapeEl(c,"")),h("span","htxt",o));if(mode==="rev"){if(i===q[2])b.append(h("span","mark","✓"));else{b.classList.add("dim");b.append(h("span","mark","✗"))}}g.append(b)});return g}
+function hopts(q,mode){const g=h("div","hopts");q[1].forEach((o,i)=>{const c=ci(q,i),b=h("div","hopt k"+c,h("span","hkey",mark(q,i,c,"")),h("span","htxt",o));if(mode==="rev"){if(i===q[2])b.append(h("span","mark","✓"));else{b.classList.add("dim");b.append(h("span","mark","✗"))}}g.append(b)});return g}
 function chart(q,cn,anim){const mx=Math.max(1,...cn.slice(0,q[1].length)),box=h("div","chart");
- q[1].forEach((o,i)=>{const c=ci(q,i),bar=h("div","bar k"+c),pct=(cn[i]/mx*100)+"%",lab=h("div","blab k"+c,shapeEl(c,""),h("span","",String(cn[i])),...(i===q[2]?[h("span","","✓")]:[]));
+ q[1].forEach((o,i)=>{const c=ci(q,i),bar=h("div","bar k"+c),pct=(cn[i]/mx*100)+"%",lab=h("div","blab k"+c,mark(q,i,c,""),h("span","",String(cn[i])),...(i===q[2]?[h("span","","✓")]:[]));
   bar.style.height=anim?"0%":pct;if(anim)setTimeout(()=>{bar.style.height=pct},150);
   box.append(h("div","bcol"+(i===q[2]?"":" dimcol"),h("div","barwrap",bar),lab))});return box}
 const count=(el,a,b,ms)=>{if(!ms){el.textContent=b+" pts";return}const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/ms);el.textContent=Math.round(a+(b-a)*k)+" pts";if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
@@ -76,8 +77,8 @@ function draw(){
   pat=true;hud.append(h("div","pill",act().length+" online"),gear());
   const names=h("div","player-chip-list");ans.forEach(p=>{const on=isActive(p),c=h("span","player-chip",avEl(p),p.name+(on?"":" (offline)")+" ");if(!on)c.style.opacity=".5";const x=h("button","","×");x.title="Remove player";x.style.cssText="border:0;background:none;color:inherit;font-size:1.1rem;cursor:pointer";x.onclick=()=>rm(p.id);c.append(x);names.append(c)});
   const cb=h("input");cb.type="checkbox";cb.checked=showQ;cb.onchange=()=>{showQ=cb.checked;rePut()};
-  const lab=h("label","",cb," Answering devices show the question");lab.style.cssText="display:flex;gap:.5rem;align-items:center";
-  stage=[h("div","lobby",h("div","muted","Scan the QR code, or open the link and enter the PIN"),qr(Math.round(Math.min(230,Math.max(140,innerHeight*.24)))),h("div","pin-display",pin||"······"),h("div","muted small",JOIN),fbtn("Enlarge QR",bigQr,"btn-ghost"),h("div","lobbyform",quizPick(),lab,fbtn("Start quiz →",start)),h("div","lobbyplayers",h("h3","","Players joined ("+ans.length+")"),names))];
+  const lab=h("label","",cb," Answering devices show the question");lab.style.cssText="display:flex;gap:.5rem;align-items:center";const cl=h("input");cl.type="checkbox";cl.checked=labels==="abcd";cl.onchange=()=>{labels=cl.checked?"abcd":"sym";setLabels(labels);rePut()};const lab2=h("label","",cl," Use letters A B C D instead of symbols");lab2.style.cssText=lab.style.cssText;
+  stage=[h("div","lobby",h("div","muted","Scan the QR code, or open the link and enter the PIN"),qr(Math.round(Math.min(230,Math.max(140,innerHeight*.24)))),h("div","pin-display",pin||"······"),h("div","muted small",JOIN),fbtn("Enlarge QR",bigQr,"btn-ghost"),h("div","lobbyform",quizPick(),lab,lab2,fbtn("Start quiz →",start)),h("div","lobbyplayers",h("h3","","Players joined ("+ans.length+")"),names))];
   const a=h("a","btn btn-ghost","Admin: edit quizzes");a.href="admin.html";left.append(a);right.append(sure("clear","Remove all players",async()=>{for(const p of ans)await rm(p.id)}),fbtn("Sign out",async()=>{await hostLogout();location.reload()},"btn-ghost"))}
  else if(s.phase==="intro"){
   pat=true;hud.append(gear());const cd=h("div","cd","3");
@@ -107,13 +108,13 @@ function draw(){
  else{pat=true;hud.append(gear());stage=[h("h2","","🏆 Final results"),podiumEl()];right.append(sure("new","New game (keep players)",newGame))}
  if(msg)stage.unshift(h("p","error-text",msg));
  musicNow();
- $.append(h("div","app-shell",h("header","top-bar",h("div","brand",logo(36),h("div","",h("div","brand-title",title()||"Holler"),h("div","brand-sub",(["read","question","reveal","board"].includes(s.phase)?"Q"+(s.q+1)+"/"+Q.length+" · ":"")+s.phase.toUpperCase()))),hud),h("main","card quiz-card"+(pat?" pat":""),...stage),h("footer","bottom-bar",left,right)));
+ $.append(h("div","app-shell",h("header","top-bar",h("div","brand",logo(36),h("div","",h("div","brand-title",title()||"Holler"),h("div","brand-sub",(["read","question","reveal","board"].includes(s.phase)?"Q"+(s.q+1)+"/"+Q.length+" · ":"")+s.phase.toUpperCase()))),hud),h("main","card quiz-card"+(pat?" pat pat-"+getPat():""),...stage),h("footer","bottom-bar",left,right)));
  requestAnimationFrame(fit);
 }
 (async()=>{
  let isHost;try{({db,isHost}=await connect(e=>{msg="Database error: "+e.code;render(true)}))}catch(e){$.replaceChildren(h("p","","Could not connect: "+e.message));return}
  unlocked=isHost;
- db.doc("game/state").onSnapshot(sn=>{state=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};advancing=false;if(state.quiz&&state.quiz!==curQuiz)curQuiz=state.quiz;showQ=state.showQ!==false;if(state.pin)pin=state.pin;if(state.theme){setTheme(state.theme);theme=getTheme()}if(unlocked&&state.phase==="lobby"&&!state.pin){pin=newPin();rePut()}sync();render()});
+ db.doc("game/state").onSnapshot(sn=>{state=sn.exists?sn.data():{phase:"lobby",q:0,t0:0};advancing=false;if(state.quiz&&state.quiz!==curQuiz)curQuiz=state.quiz;showQ=state.showQ!==false;labels=state.labels==="abcd"?"abcd":"sym";setLabels(labels);if(state.pin)pin=state.pin;if(state.theme){setTheme(state.theme);theme=getTheme()}if(unlocked&&state.phase==="lobby"&&!state.pin){pin=newPin();rePut()}sync();render()});
  db.collection("quizzes").onSnapshot(sn=>{quizzes=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.created||0)-(b.created||0));if(!curQuiz&&quizzes.length){curQuiz=quizzes[0].id;sync();if(unlocked&&state.phase==="lobby")put({phase:"lobby",q:0,t0:0})}render()});
  db.collection("answers").onSnapshot(sn=>{ans=sn.docs.map(d=>({...d.data(),id:d.id}));if(unlocked)render()});
  render();

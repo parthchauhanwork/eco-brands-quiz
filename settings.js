@@ -1,4 +1,4 @@
-import{h,fbtn,fit,getTheme,setTheme,THEMES}from"./common.js?v=13";
+import{h,fbtn,fit,getTheme,setTheme,THEMES}from"./common.js?v=15";
 export const prefs={sfx:true,music:false,lock:true,scale:1,track:"ambient"};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem("quizprefs")||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem("quizprefs",JSON.stringify(prefs))}catch(e){}};
@@ -39,6 +39,7 @@ export function openSettings(o={}){
   c.append(row("Background music","Plays on this device during questions",sw("music")),row("Music style","Five synthesized tunes",h("div","",ts,fbtn("Preview",()=>{if(Date.now()-pvAt<1500)return;pvAt=Date.now();unlock();const was=!!mus,b=T[prefs.track]||T.ambient;stopMusic();playBar(b);if(was)setTimeout(startMusic,b.ms)},"btn-ghost"))),row("Sound effects","Correct chime, wrong buzz, timer tick",sw("sfx")),row("Compact / locked screen","Fits one screen with no scrolling",sw("lock")))}
  const sl=h("input");sl.type="range";sl.min=.8;sl.max=1.3;sl.step=.05;sl.value=prefs.scale;const lab=h("span","muted small",Math.round(prefs.scale*100)+"% ");
  sl.oninput=()=>{prefs.scale=+sl.value;lab.textContent=Math.round(prefs.scale*100)+"% ";save();apply()};
+ const patSel=h("select");[["shapes","Shapes"],["bubbles","Speech bubbles"],["dots","Dots"],["grid","Grid"],["waves","Waves"],["none","None"]].forEach(([v,l])=>{const p=h("option","",l);p.value=v;if(v===o.pat)p.selected=true;patSel.append(p)});patSel.onchange=()=>o.onPat&&o.onPat(patSel.value);
  const qsl=h("input");qsl.type="range";qsl.min=1;qsl.max=2.5;qsl.step=.05;qsl.value=o.qs||1;if(o.onQs)qsl.onchange=()=>o.onQs(+qsl.value);
- c.append(row("Text size","Scales all text",h("div","",lab,sl)),...(o.onQs?[row("Question and options size","Host screen only",qsl)]:[]),h("div","",fbtn("Done",()=>{m.remove();fit()})));
+ c.append(row("Text size","Scales all text",h("div","",lab,sl)),...(o.onPat?[row("Background pattern","Host screen only",patSel)]:[]),h("div","",fbtn("Done",()=>{m.remove();fit()})));
  m.append(c);document.body.append(m)}
